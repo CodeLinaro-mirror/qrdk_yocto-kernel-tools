@@ -248,42 +248,46 @@ process_file()
         (
             scc_errexit="off"
             set -e && scc_errexit="on"
-            eval . $in $outfile_append # > ${scc_output_file} 2>&1
+            # capture stderr, so a failure can be reported with the
+            # context around the failing line. stdout is left alone, it
+            # carries the series when no meta artifact is requested.
+            eval . $in $outfile_append 2> ${scc_output_file}
         )
     )
 
     if [ $? -ne 0 ]; then
-        err "[ERROR]: processing of file $in failed (${scc_output_file})"
+        {
+            echo "[ERROR]: processing of file $in failed"
 
-        # if the scc_output_file has content
-        if [ ! -s "${scc_output_file}" ]; then
-            cat ${scc_output_file}
+            if [ -s "${scc_output_file}" ]; then
+                cat ${scc_output_file}
 
-            # look for common errors so we can point to the right input file
+                # look for common errors so we can point to the right input file
 
-            # 1) /tmp/tmp.gfN6WsbDHN: line 403: cat: No such file or directory
-            #     "grep -oh" will only output what matches, which gets us "line 404: .."
-            #     cut gets us the second field, which is the line number
-            line=$(cat ${scc_output_file} | grep -oh "line.*:" | cut -f2 -d' ' | sed 's/://g')
-            if [ -n "$line" ]; then
-                let start_line=$line-20
-                let end_line=$line+10
-                if [ $start_line -lt 0 ]; then
-                    start_line=0
+                # 1) /tmp/tmp.gfN6WsbDHN: line 403: cat: No such file or directory
+                #     take the line number from the last such error
+                line=$(sed -n 's/^.*: line \([0-9][0-9]*\): .*$/\1/p' ${scc_output_file} | tail -n 1)
+                if [ -n "$line" ]; then
+                    let start_line=$line-20
+                    let end_line=$line+10
+                    if [ $start_line -lt 1 ]; then
+                        start_line=1
+                    fi
+                    echo ""
+                    echo "Context around the error is:"
+                    echo ""
+                    sed -n -e "$start_line,$end_line p" -e "$end_line q" $in | sed 's/^/    /'
+                    echo ""
+                    echo "See pre-processed file $in for more details"
                 fi
-                echo ""
-                echo "Context around the error is:"
-                echo ""
-                sed -n -e "$start_line,$end_line p" -e "$end_line q" $in | sed 's/^/    /'
-                echo ""
-                echo "See pre-processed file $in for more details"
             fi
-        fi
+        } >&2
         rm -f ${scc_output_file}
         exit 1
-    elif [ -n "${verbose}" ]; then
-        cat ${scc_output_file}
     fi
+
+    # pass through what the commands wrote to stderr
+    cat ${scc_output_file} >&2
 
     rm -f ${scc_output_file}
     return 0
