@@ -47,7 +47,7 @@ EOF
 }
 
 if [ -z "$1" ]; then
-	usage
+	usage >&2
 	exit 1
 fi
 
@@ -131,8 +131,8 @@ shift
 # If --configs was passed, we dump the current queue and exit
 if [ -n "${configs}" ]; then
     if [ ! -f "${outdir}/config.queue" ]; then
-        echo "[ERROR]: no configuration queue found in outdir (${outdir})"
-        usage
+        err "[ERROR]: no configuration queue found in outdir (${outdir})"
+        usage >&2
         exit 1
     else
         cat ${outdir}/config.queue | sed "s%^%${outdir}/%g" | sed 's%#.*$%%g' | tr '\n' ' '
@@ -232,14 +232,14 @@ process_file()
         # should override a specific command to our "do nothing function"
         for c in ${all_cmds}; do
             if [ -n "${verbose}" ]; then
-                echo "[INFO]: sourcing command: $c"
+                echo "[INFO]: sourcing command: $c" >&2
             fi
             source $c
         done
 
         for z in ${cmds_to_override}; do
             if [ -n "${verbose}" ]; then
-                echo "[INFO]: disabling command: $z"
+                echo "[INFO]: disabling command: $z" >&2
             fi
             override_function $(basename "$z" .cmd)
         done
@@ -253,7 +253,7 @@ process_file()
     )
 
     if [ $? -ne 0 ]; then
-        echo "[ERROR]: processing of file $in failed (${scc_output_file})"
+        err "[ERROR]: processing of file $in failed (${scc_output_file})"
 
         # if the scc_output_file has content
         if [ ! -s "${scc_output_file}" ]; then
@@ -417,10 +417,10 @@ ret=$?
 
 if [ -f "$fixups" ]; then
     if [ -n "$verbose" ]; then
-        echo "fixups are present, executing .."
+        echo "fixups are present, executing .." >&2
     fi
     while IFS= read -r line; do
-        echo "Executing: $line"
+        echo "Executing: $line" >&2
         eval "$line"
     done < "$fixups"
 fi
