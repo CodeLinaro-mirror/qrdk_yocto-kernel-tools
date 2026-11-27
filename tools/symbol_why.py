@@ -49,6 +49,15 @@ import argparse
 import re
 import os
 
+# Diagnostics go to stderr, so stdout stays clean for the analysis output
+# that callers (kernel-yocto.bbclass) capture and write to the cfg/*.txt
+# audit files.
+def error( msg ):
+    print( "[ERROR]: %s" % msg, file=sys.stderr )
+
+def warning( msg ):
+    print( "[WARNING]: %s" % msg, file=sys.stderr )
+
 dotconfig = ''
 ksrc = ''
 verbose = ''
@@ -181,7 +190,7 @@ if option and do_analysis:
         do_summary = True
 
 if not do_selftest and not os.path.exists( dotconfig ):
-    print( "ERROR: .config '%s' does not exist" % dotconfig )
+    error( ".config '%s' does not exist" % dotconfig )
     sys.exit(1)
 
 
@@ -236,20 +245,20 @@ if not os.getenv("SRCARCH"):
     if os.getenv("ARCH"):
         os.environ["SRCARCH"] = os.getenv("ARCH")
     else:
-        print( "ERROR: source arch must be set (via SRCARCH environment variable" )
+        error( "source arch must be set (via SRCARCH environment variable)" )
         sys.exit(1)
 
 if not os.getenv("ARCH"):
-    print( "ERROR: arch must be set (via ARCH environment variable" )
+    error( "arch must be set (via ARCH environment variable)" )
     sys.exit(1)
 
 if not os.getenv("CC"):
     os.environ["CC"] = "gcc"
-    print( "[WARNING]: CC not found in environment, setting to gcc" )
+    warning( "CC not found in environment, setting to gcc" )
 
 if not os.getenv("LD"):
     os.environ["LD"] = "ld"
-    print( "[WARNING]: LD not found in environment, setting to ld2l" )
+    warning( "LD not found in environment, setting to ld" )
 
 if not ksrc:
     ksrc = "."
@@ -258,7 +267,7 @@ os.environ["srctree"] = ksrc
 
 kconf = ksrc + "/Kconfig"
 if not os.path.exists( kconf ):
-    print( "ERROR: kernel source directory '%s' does not contain a top level Kconfig file" % ksrc )
+    error( "kernel source directory '%s' does not contain a top level Kconfig file" % ksrc )
     sys.exit(1)
 
 if verbose:
@@ -702,7 +711,7 @@ def config_queue_read( config_queue_file ):
 
                         else:
                             if verbose:
-                                print( "[WARNING]: %s does not exist, but was a classifier" % kconfig_start )
+                                warning( "%s does not exist, but was a classifier" % kconfig_start )
 
 
             if hardware_classification.exists() and use_classifiers:
@@ -744,7 +753,7 @@ def config_queue_read( config_queue_file ):
 
                         else:
                             if verbose:
-                                print( "[WARNING]: %s does not exist, but was a classifier" % kconfig_start )
+                                warning( "%s does not exist, but was a classifier" % kconfig_start )
 
             with open( str(frag_path) ) as config_frag:
                 for cline in config_frag:
@@ -897,12 +906,13 @@ if option:
         option = option
         option_orig = "CONFIG_" + option
 
-    sym = conf.syms[option]
-
-    # make sure the option is valid:
+    # make sure the option is valid (before indexing conf.syms, which
+    # would otherwise raise a KeyError traceback)
     if option not in conf.syms:
-        print("[ERROR]: config '{}' not found in the configuration".format(option))
-        sys.exit(0)
+        error( "config '{}' not found in the configuration".format(option) )
+        sys.exit(1)
+
+    sym = conf.syms[option]
 
     nodes = referencing_nodes(conf.top_node, conf.syms[option])
     if not nodes:
@@ -1241,7 +1251,7 @@ if do_blame or show_only_mismatch:
                     pass
                 else:
                     if do_sanity:
-                        print( "[ERROR]: sanity check failed. .config contains a value that is not marked as a user specified value: %s" % o )
+                        error( "sanity check failed. .config contains a value that is not marked as a user specified value: %s" % o )
                         sys.exit(1)
 
         if option and not config_found:
