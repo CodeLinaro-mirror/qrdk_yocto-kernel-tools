@@ -41,7 +41,7 @@ EOF
 }
 
 if [ -z "$1" ]; then
-	usage
+	usage >&2
 	exit 1
 fi
 
@@ -328,7 +328,7 @@ fi
 if [ -n "${do_find}" ]; then
     if [ -z "${KMACHINE}" ] && [ -z "${KTYPE}" ]; then
         if [ -z "${infiles}" ]; then
-            echo "[ERROR]: No files provided, and no KMACHINE and KTYPE defined"
+            err "[ERROR]: No files provided, and no KMACHINE and KTYPE defined"
             exit 1
         fi
     fi
@@ -368,7 +368,7 @@ if [ -n "${do_find}" ]; then
     if [ -n "${infiles}" ]; then
         for f in ${infiles}; do
             if [ -n "${verbose}" ]; then
-                echo "[INFO]: searching for $f"
+                echo "[INFO]: searching for $f" >&2
             fi
             search_include_paths $f $include_paths
         done
@@ -488,7 +488,7 @@ process_file()
     fi
 
     if [ -n "${verbose}" ]; then
-        echo "[INFO]: processing $in"
+        echo "[INFO]: processing $in" >&2
     fi
 
     # files can have a specifier "optional" or "required"
@@ -505,7 +505,7 @@ process_file()
             patch_name=$in
             patch_name_new=$(search_include_paths $patch_name ${working_dir} ${include_paths})
             if [ -z "${patch_name_new}" ]; then
-                echo "[ERROR]: could not find patch: $in"
+                err "[ERROR]: could not find patch: $in"
                 exit 1
             fi
 
@@ -521,7 +521,7 @@ process_file()
             kconf_name=$in
             kconf_name_new=$(search_include_paths $kconf_name ${working_dir} ${include_paths})
             if [ -z "${kconf_name_new}" ]; then
-                echo "[ERROR]: could not find config fragment: $in"
+                err "[ERROR]: could not find config fragment: $in"
                 exit 1
             fi
             relative_kconf=$(strip_common_prefix $(readlink -f $kconf_name_new))
@@ -545,7 +545,7 @@ process_file()
             kconf_name=$in
             kconf_name_new=$(readlink -f $(search_include_paths $kconf_name ${working_dir} ${include_paths}))
             if [ -z "${kconf_name_new}" ]; then
-                echo "[ERROR]: could not find defconfig: $in"
+                err "[ERROR]: could not find defconfig: $in"
                 exit 1
             fi
 	    relative_kconf=$(strip_common_prefix $(readlink -f $kconf_name_new))
