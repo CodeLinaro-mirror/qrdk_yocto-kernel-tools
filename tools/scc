@@ -132,7 +132,6 @@ shift
 if [ -n "${configs}" ]; then
     if [ ! -f "${outdir}/config.queue" ]; then
         err "[ERROR]: no configuration queue found in outdir (${outdir})"
-        usage >&2
         exit 1
     else
         cat ${outdir}/config.queue | sed "s%^%${outdir}/%g" | sed 's%#.*$%%g' | tr '\n' ' '
