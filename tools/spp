@@ -543,11 +543,12 @@ process_file()
         *defconfig)
             # output the name, and exit
             kconf_name=$in
-            kconf_name_new=$(readlink -f $(search_include_paths $kconf_name ${working_dir} ${include_paths}))
+            kconf_name_new=$(search_include_paths $kconf_name ${working_dir} ${include_paths})
             if [ -z "${kconf_name_new}" ]; then
                 err "[ERROR]: could not find defconfig: $in"
                 return 1
             fi
+            kconf_name_new=$(readlink -f $kconf_name_new)
 	    relative_kconf=$(strip_common_prefix $(readlink -f $kconf_name_new))
             containing_dir=${kconf_name_new/$relative_kconf}
             echo "prefix ${containing_dir}"
