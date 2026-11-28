@@ -506,7 +506,7 @@ process_file()
             patch_name_new=$(search_include_paths $patch_name ${working_dir} ${include_paths})
             if [ -z "${patch_name_new}" ]; then
                 err "[ERROR]: could not find patch: $in"
-                exit 1
+                return 1
             fi
 
             # output the name, and exit
@@ -522,7 +522,7 @@ process_file()
             kconf_name_new=$(search_include_paths $kconf_name ${working_dir} ${include_paths})
             if [ -z "${kconf_name_new}" ]; then
                 err "[ERROR]: could not find config fragment: $in"
-                exit 1
+                return 1
             fi
             relative_kconf=$(strip_common_prefix $(readlink -f $kconf_name_new))
             containing_dir=${kconf_name_new/$relative_kconf}
@@ -546,7 +546,7 @@ process_file()
             kconf_name_new=$(readlink -f $(search_include_paths $kconf_name ${working_dir} ${include_paths}))
             if [ -z "${kconf_name_new}" ]; then
                 err "[ERROR]: could not find defconfig: $in"
-                exit 1
+                return 1
             fi
 	    relative_kconf=$(strip_common_prefix $(readlink -f $kconf_name_new))
             containing_dir=${kconf_name_new/$relative_kconf}
