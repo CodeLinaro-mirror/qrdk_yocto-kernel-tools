@@ -92,6 +92,9 @@ while [ $# -gt 0 ]; do
 	    -i)
 		intermediate=t
 		;;
+	    -w)
+		warn_on_missing=t
+		;;
             -p|--patches)
 		patches=t
                 unified=
@@ -317,6 +320,10 @@ tag()
 if [ -n "$intermediate" ]; then
     intermediate_flags="-i"
 fi
+spp_flags=""
+if [ -n "$warn_on_missing" ]; then
+    spp_flags="-w"
+fi
 
 pre_processed_file="$outfile.pre"
 if [ -z "$outfile" ]; then
@@ -405,7 +412,7 @@ rm -f $fixups
 # preprocess the files.
 # This does things like make paths absolute, checks for errors, etc.
 # NOTE: we could make a flag to inhibit passing of defines down to scc
-spp --force $intermediate_flags $sub_defines -o $pre_processed_file $include_paths $infiles
+spp --force $intermediate_flags $spp_flags $sub_defines -o $pre_processed_file $include_paths $infiles
 if [ $? -ne 0 ]; then
     err "ERROR: could not process input files: $infiles"
     err "       See ${pre_processed_file} for details"
