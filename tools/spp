@@ -706,7 +706,7 @@ process_file()
                 if [ ! -f `dirname $in`/$kconf_name ]; then
                     local kconf_name_new=`search_include_paths $kconf_name $include_paths`
                     if [ ! -f "$kconf_name_new" ]; then
-                        if [ -n "$lazy_filenames" ]; then
+                        if [ -n "$warn_on_missing" ]; then
                             warn "WARNING: could not find kconf $kconf_name, included from $containing_file"
                             kconf_name_new=$kconf_name
                         else
