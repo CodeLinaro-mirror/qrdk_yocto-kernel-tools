@@ -480,7 +480,9 @@ def print_conditions( config_option, conf, indent = 2, verbose = False ):
 
     # XXX you are here, what are these refs ? should we be printing them ? at the
     # very least, they shouldn't be called "dependency values", since they aren't
-    for s in refs:
+    # refs is a set (of Kconfiglib objects that hash by identity), so sort
+    # it for output that is the same from run to run
+    for s in sorted(refs, key=lambda r: r.name or ""):
         # this pulls out any config items that the symbol selects itself.
         # we are left with parent dependencies of the variable
         if not s.name in selected_names:
