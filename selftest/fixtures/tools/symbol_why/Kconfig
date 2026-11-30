@@ -1,0 +1,8 @@
+mainmenu "t"
+config FOO
+	bool "foo"
+config BAR
+	bool "bar"
+	depends on BAZ
+config BAZ
+	bool "baz"

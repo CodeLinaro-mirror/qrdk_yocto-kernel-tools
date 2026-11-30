@@ -1,0 +1,3 @@
+CONFIG_FOO=y
+# CONFIG_BAR is not set
+# CONFIG_BAZ is not set

@@ -1,8 +1,8 @@
 #!/bin/bash
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# Hermetic tests for the shell tools' exit codes and output streams:
-# scc, spp, kconf.cmd, kgit, kgit-meta and kconf_check. Results go to
+# Hermetic tests for the tools' exit codes and output streams: scc, spp,
+# kconf.cmd, kgit, kgit-meta, symbol_why.py and kconf_check. Results go to
 # stdout, diagnostics to stderr, and every error path exits non-zero.
 #
 # Each case runs in a fresh copy of the fixtures in a temp dir. Needs
@@ -325,6 +325,81 @@ kgit_repo
 printf 'merge: nobranch\n' > ../nomerge.series
 run kgit-meta ../nomerge.series
 expect_rc 1; expect_err_has "branch nobranch does not exist"
+
+# ---- symbol_why.py ----------------------------------------------------------
+# sw_meta [queue line...]: a .kernel-meta with frag.cfg queued (or the
+# given queue lines)
+sw_meta() {
+    mkdir -p .kernel-meta/configs
+    cp frag.cfg .kernel-meta/configs/
+    if [ $# -eq 0 ]; then
+        set -- "configs/frag.cfg # hardware"
+    fi
+    printf '%s\n' "$@" > .kernel-meta/config.queue
+}
+
+# sw <args...>: symbol_why.py with the environment kernel-yocto.bbclass sets
+sw() {
+    run env ARCH=x86 SRCARCH=x86 CC=gcc LD=ld KERNELVERSION=1.0 \
+        symbol_why.py --dotconfig=dot-config --ksrc=. "$@"
+}
+
+case_start sw-blame symbol_why
+sw_meta; sw --blame ""
+expect_rc 0; expect_err_empty; expect_out_has "CONFIG_FOO : y"
+
+case_start sw-mismatch symbol_why
+sw_meta; sw --mismatches ""
+expect_rc 0; expect_err_empty
+expect_out_has "'CONFIG_BAR' last val (y) and .config val (n) do not match"
+
+# -v diagnostics go to stderr, the analysis stays on stdout
+case_start sw-blame-v symbol_why
+sw_meta; sw -v --blame FOO
+expect_rc 0; expect_out_has "symbol blame for FOO"
+expect_err_has "\[INFO\]: dotconfig: dot-config"
+check; grep -q "\[INFO\]: dotconfig" "$out" && fail "-v diagnostics on stdout"
+
+# no progress dots in a single-symbol --extended analysis
+case_start sw-extended-sym symbol_why
+sw_meta; sw --summary --extended --sanity FOO
+expect_rc 0; expect_out_has "option 'FOO' summary"
+check; grep -q "^\. " "$out" && fail "progress dots on stdout"
+
+case_start sw-selftest symbol_why
+run env ARCH=x86 CC=gcc LD=ld symbol_why.py --selftest --ksrc=.
+expect_rc 0; expect_out_has "Kconfig parsed successfully"
+
+for c in "sw-unknown-sym:config 'NOPE' not found in the configuration:--blame NOPE" \
+         "sw-nodotconfig:.config 'nope.config' does not exist:--dotconfig=nope.config --blame x"; do
+    name=${c%%:*}; rest=${c#*:}; msg=${rest%%:*}; a=${rest#*:}
+    case_start $name symbol_why
+    sw_meta; sw $a
+    expect_rc 1; expect_out_empty
+    expect_err_has "\[ERROR\]: $msg"; expect_err_lacks "Traceback"
+done
+
+case_start sw-noarch symbol_why
+sw_meta; run env -u ARCH -u SRCARCH symbol_why.py --dotconfig=dot-config --ksrc=. --blame ""
+expect_rc 1; expect_out_empty; expect_err_has "\[ERROR\]: source arch must be set"
+
+case_start sw-missing-frag symbol_why
+sw_meta "configs/gone.cfg # hardware"; sw --blame ""
+expect_rc 1; expect_out_empty
+expect_err_has "\[ERROR\]: .kernel-meta/configs/gone.cfg: No such file"
+expect_err_lacks "Traceback"
+
+case_start sw-bad-queue symbol_why
+sw_meta "configs/frag.cfg"; sw --blame ""
+expect_rc 1; expect_out_empty
+expect_err_has "config.queue:1: expected '<fragment> # <type>'"
+expect_err_lacks "Traceback"
+
+case_start sw-kconfig-parse symbol_why
+sw_meta; printf 'config X\n\tdepends on (\n' >> Kconfig; sw --blame ""
+expect_rc 1; expect_out_empty
+expect_err_has "\[ERROR\]: could not parse the kernel Kconfig: .*Kconfig:[0-9]*: error"
+expect_err_lacks "Traceback"
 
 # ---- kconf_check ------------------------------------------------------------
 case_start kconf_check-noargs kconf_check

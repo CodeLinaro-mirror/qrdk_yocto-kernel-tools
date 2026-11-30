@@ -46,8 +46,9 @@ runs three independent checks and exits non-zero if any fails:
 3. Tool exit codes and output streams
    -----------------------------------
    fixtures/tools/test_tools.sh runs scc (and its kconf.cmd), spp, kgit,
-   kgit-meta and kconf_check over small fixture trees (fixtures/tools/scc,
-   spp, kconf_check; the git repos for kgit/kgit-meta are built on the fly).
+   kgit-meta, symbol_why.py and kconf_check over small fixture trees
+   (fixtures/tools/scc, spp, symbol_why, kconf_check; the git repos for
+   kgit/kgit-meta are built on the fly).
    Each case runs in a fresh temp copy and checks:
 
      - the exit code, including on every error path
