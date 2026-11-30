@@ -62,6 +62,11 @@ def warning( msg ):
 def diag( msg ):
     print( msg, file=sys.stderr )
 
+# Raised for a fatal problem with the input or environment. main() raises
+# it, and the caller turns it into an [ERROR] on stderr and exit code 1.
+class SymbolWhyError(Exception):
+    pass
+
 def _is_num(name):
     # Heuristic to see if a symbol name looks like a number, for nicer output
     # when printing expressions. Things like 16 are actually symbol names, only
@@ -433,6 +438,9 @@ def config_queue_read( config_queue_file, ksrc, use_classifiers, verbose ):
         for cnt, line in enumerate(fp):
 
             fragment = line.split( '#' )
+            if len( fragment ) < 2:
+                raise SymbolWhyError( "%s:%d: expected '<fragment> # <type>', got '%s'" %
+                                      (config_queue_file, cnt + 1, line.rstrip()) )
             frag_name = fragment[0].rstrip()
             frag_type = fragment[1].rstrip().lstrip()
 
@@ -784,8 +792,7 @@ def main():
             do_summary = True
 
     if not do_selftest and not os.path.exists( dotconfig ):
-        error( ".config '%s' does not exist" % dotconfig )
-        sys.exit(1)
+        raise SymbolWhyError( ".config '%s' does not exist" % dotconfig )
 
 
     filter_list = []
@@ -839,12 +846,10 @@ def main():
         if os.getenv("ARCH"):
             os.environ["SRCARCH"] = os.getenv("ARCH")
         else:
-            error( "source arch must be set (via SRCARCH environment variable)" )
-            sys.exit(1)
+            raise SymbolWhyError( "source arch must be set (via SRCARCH environment variable)" )
 
     if not os.getenv("ARCH"):
-        error( "arch must be set (via ARCH environment variable)" )
-        sys.exit(1)
+        raise SymbolWhyError( "arch must be set (via ARCH environment variable)" )
 
     if not os.getenv("CC"):
         os.environ["CC"] = "gcc"
@@ -861,8 +866,7 @@ def main():
 
     kconf = ksrc + "/Kconfig"
     if not os.path.exists( kconf ):
-        error( "kernel source directory '%s' does not contain a top level Kconfig file" % ksrc )
-        sys.exit(1)
+        raise SymbolWhyError( "kernel source directory '%s' does not contain a top level Kconfig file" % ksrc )
 
     if verbose:
         diag( "[INFO]: dotconfig: " + dotconfig )
@@ -883,7 +887,7 @@ def main():
         # successfully. That is all the self-test checks -- bail out before the
         # .config / config.queue processing, which needs build artifacts.
         print( "[INFO]: symbol_why.py self-test: Kconfig parsed successfully" )
-        sys.exit(0)
+        return 0
 
     # Load values from a .config file.
     conf.load_config( dotconfig )
@@ -900,8 +904,7 @@ def main():
         # make sure the option is valid (before indexing conf.syms, which
         # would otherwise raise a KeyError traceback)
         if option not in conf.syms:
-            error( "config '{}' not found in the configuration".format(option) )
-            sys.exit(1)
+            raise SymbolWhyError( "config '{}' not found in the configuration".format(option) )
 
         sym = conf.syms[option]
 
@@ -1235,8 +1238,7 @@ def main():
                         pass
                     else:
                         if do_sanity:
-                            error( "sanity check failed. .config contains a value that is not marked as a user specified value: %s" % o )
-                            sys.exit(1)
+                            raise SymbolWhyError( "sanity check failed. .config contains a value that is not marked as a user specified value: %s" % o )
 
             if option and not config_found:
                 print( "    [INFO]: config '{}' was not in the .config".format(option) )
@@ -1265,5 +1267,24 @@ def main():
                                     print( "\n" )
 
 
+    return 0
+
+
+def run():
+    try:
+        return main()
+    except SymbolWhyError as e:
+        error( e )
+    except kconfiglib.KconfigError as e:
+        # the message already has the Kconfig file and line
+        error( "could not parse the kernel Kconfig: %s" % e )
+    except OSError as e:
+        if e.filename:
+            error( "%s: %s" % (e.filename, e.strerror) )
+        else:
+            error( e )
+    return 1
+
+
 if __name__ == "__main__":
-    main()
+    sys.exit( run() )
