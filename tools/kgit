@@ -165,22 +165,24 @@ if [ -z "${sourced}" ]; then
         fi
 
         # no args passed or invalid command entered, just output help summary
-        usage
-        echo " Available commands: "
-        echo ""
-        echo -n "    "
-        count=0
-        for c in $(_commands); do
-            if [ $count -lt 7 ]; then
-                echo -n "$c "
-            else
-                echo "$c"
-                count=0
-                echo -n "    "
-            fi
-            let count=$count+1
-        done
-        echo ""; echo ""
+        {
+            usage
+            echo " Available commands: "
+            echo ""
+            echo -n "    "
+            count=0
+            for c in $(_commands); do
+                if [ $count -lt 7 ]; then
+                    echo -n "$c "
+                else
+                    echo "$c"
+                    count=0
+                    echo -n "    "
+                fi
+                let count=$count+1
+            done
+            echo ""; echo ""
+        } >&2
 
         # now, let's exit
         exit 1
@@ -321,8 +323,8 @@ clean_repo()
 	do
 	    git branch -D $br > /dev/null
 	    if [ $? != 0 ]; then
-		echo "[ERROR]: delete of branch $br failed"
-		exit -1
+		echo "[ERROR]: delete of branch $br failed" >&2
+		exit 1
 	    fi
 	done
     fi
