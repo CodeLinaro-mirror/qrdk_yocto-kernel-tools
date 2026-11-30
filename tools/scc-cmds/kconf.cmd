@@ -42,7 +42,6 @@ kconf() {
     fi
 
     #echo "copying config: ${simple_config_name} to ${outdir}/configs/${cbranch_name}/${relative_config_dir}" >&2
-    echo "b" >> /tmp/debug.txt
     # we could compare the source and dest, and either warn or clobber, but
     # for now, we just clobber
     cp -f "$frag" "${outdir}/configs/${cbranch_name}/${relative_config_dir}"
@@ -65,7 +64,6 @@ kconf() {
     #  - if the expression evaluates to non-zero (aka "something"), then we create
     #    a fixup that is a sed expression to modify the value later. We could just
     #    do the switch, but that suffers from being hidden and hence hard to debug.
-    echo "grep -q '# OVERRIDE:' ${outdir}/configs/${cbranch_name}/${relative_config_dir}/${simple_config_name}" >> /tmp/debug.txt
     overrides=$($grep '# OVERRIDE:' "${outdir}/configs/${cbranch_name}/${relative_config_dir}/${simple_config_name}")
     if [ -n "$overrides" ]; then
         _debug "overrides found: $overrides"
