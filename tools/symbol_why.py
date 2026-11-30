@@ -504,12 +504,12 @@ def split_option( config_option_str ):
     option = config_option_str.rstrip( '\n' )
     opt = None
     val = None
-    try:
-        # m = re.match( r"(CONFIG_[^= ]+)=([^ ]+.*)", option)
-        m = re.match(r"^(CONFIG_[^= ]+)=([^\s#]+)", option)
+    # m = re.match( r"(CONFIG_[^= ]+)=([^ ]+.*)", option)
+    m = re.match(r"^(CONFIG_[^= ]+)=([^\s#]+)", option)
+    if m:
         opt = m.group(1)
         val = m.group(2)
-    except:
+    else:
         if re.search( r"^#\s*CONFIG_", option ):
             # print( "option is a is not set!!! %s" % option )
             m = re.match(r"# (CONFIG_[^ ]+) is not set", option )
@@ -619,9 +619,7 @@ def config_queue_read( config_queue_file ):
     hw_class_dict = OrderedDict()
     y_or_m_dict = OrderedDict()
 
-    try:
-        p.resolve(True)
-    except:
+    if not p.exists():
         # Note: must return the same arity as the normal return below, since
         # the caller unpacks 6 values (this path is hit when the config.queue
         # file is absent, e.g. outside a full kernel-meta build).
@@ -678,10 +676,7 @@ def config_queue_read( config_queue_file ):
                                         # remove it from non-hardware. If we do it in both the hardware and
                                         # non hardware cases, the end result is that the last classification
                                         # wins, which is what we want.
-                                        try:
-                                            del hw_class_dict[m.group(2)]
-                                        except:
-                                            pass
+                                        hw_class_dict.pop(m.group(2), None)
 
                                     m = re.match( r"^config (\w*)", kline )
                                     if m:
@@ -692,10 +687,7 @@ def config_queue_read( config_queue_file ):
                                         # remove it from non-hardware. If we do it in both the hardware and
                                         # non hardware cases, the end result is that the last classification
                                         # wins, which is what we want.
-                                        try:
-                                            del hw_class_dict[m.group(1)]
-                                        except:
-                                            pass
+                                        hw_class_dict.pop(m.group(1), None)
 
                         # this is jut too slow, but keeping it for reference.
                         #     try:
@@ -732,10 +724,7 @@ def config_queue_read( config_queue_file ):
                                         # remove it from non-hardware. If we do it in both the hardware and
                                         # non hardware cases, the end result is that the last classification
                                         # wins, which is what we want.
-                                        try:
-                                            del non_hw_class_dict[m.group(2)]
-                                        except:
-                                            pass
+                                        non_hw_class_dict.pop(m.group(2), None)
 
                                     m = re.match( r"^config (\w*)", kline )
                                     if m:
@@ -746,10 +735,7 @@ def config_queue_read( config_queue_file ):
                                         # remove it from non-hardware. If we do it in both the hardware and
                                         # non hardware cases, the end result is that the last classification
                                         # wins, which is what we want.
-                                        try:
-                                            del non_hw_class_dict[m.group(1)]
-                                        except:
-                                            pass
+                                        non_hw_class_dict.pop(m.group(1), None)
 
                         else:
                             if verbose:
@@ -773,20 +759,14 @@ def config_queue_read( config_queue_file ):
                                 hw_class_dict[o_noprefix] = str(frag_path)
                                 # we can't be both hardware and software, so we should be deleting
                                 # one or the other if in both
-                                try:
-                                    del non_hw_class_dict[o_noprefix.rstrip()]
-                                except:
-                                    pass
+                                non_hw_class_dict.pop(o_noprefix.rstrip(), None)
                         elif frag_type == "non-hardware":
                             if use_classifiers:
                                 # we can't be both hardware and software, so we should be deleting
                                 # one or the other if in both
                                 non_hw_class_dict[o_noprefix] = str(frag_path)
-                                try:
-                                    # print( "deleting %s from hw_class, since it is also software" % o_noprefix.rstrip() )
-                                    del hw_class_dict[o_noprefix.rstrip()]
-                                except:
-                                    pass
+                                # print( "deleting %s from hw_class, since it is also software" % o_noprefix.rstrip() )
+                                hw_class_dict.pop(o_noprefix.rstrip(), None)
 
                         if not c in frag_dict[frag_name]:
                             frag_dict[frag_name][c] = value
@@ -842,10 +822,7 @@ def config_queue_read( config_queue_file ):
                             # remove it from non-hardware. If we do it in both the hardware and
                             # non hardware cases, the end result is that the last classification
                             # wins, which is what we want.
-                            try:
-                                del non_hw_class_dict[o_noprefix.rstrip()]
-                            except:
-                                pass
+                            non_hw_class_dict.pop(o_noprefix.rstrip(), None)
 
             if non_hardware_cfg.exists() and use_classifiers:
                 with open( str(non_hardware_cfg) ) as classification_file:
@@ -859,10 +836,7 @@ def config_queue_read( config_queue_file ):
                             # remove it from non-hardware. If we do it in both the hardware and
                             # non hardware cases, the end result is that the last classification
                             # wins, which is what we want.
-                            try:
-                                del hw_class_dict[o_noprefix.rstrip()]
-                            except Exception as e:
-                                pass
+                            hw_class_dict.pop(o_noprefix.rstrip(), None)
 
 
 
@@ -975,16 +949,15 @@ if option:
         # Perform some single option specific sanity checks
         latched_value = ""
         for fragment in frag_dict:
-            try:
-                config_option_dict= frag_dict[fragment]
-                config_val = config_option_dict[option_orig]
-                if latched_value:
-                    print( "   - assignment details: %s [%s] -> %s [%s]" %
-                           (list(latched_value.keys())[0], list(latched_value.values())[0], fragment, config_val) )
-                latched_value = { fragment : config_val }
-                # print( "DBG: %s sets option %s" % (fragment, option_orig) )
-            except Exception as e:
-                pass
+            config_option_dict= frag_dict[fragment]
+            if option_orig not in config_option_dict:
+                continue
+            config_val = config_option_dict[option_orig]
+            if latched_value:
+                print( "   - assignment details: %s [%s] -> %s [%s]" %
+                       (list(latched_value.keys())[0], list(latched_value.values())[0], fragment, config_val) )
+            latched_value = { fragment : config_val }
+            # print( "DBG: %s sets option %s" % (fragment, option_orig) )
 else:
     if do_sanity:
         # perform some global sanity checks, since no option was passed, or
@@ -1061,10 +1034,8 @@ syms_user = OrderedDict()
 syms_not_user = OrderedDict()
 
 for o in conf.syms:
-    try:
+    if "CONFIG_" + o in invalid_fragment_syms:
         invalid_fragment_syms.remove( "CONFIG_" + o )
-    except:
-        pass
 
     if conf.syms[o].user_value != None:
         syms_we_think_are_in_the_config["CONFIG_" + o] = True
@@ -1191,14 +1162,11 @@ if do_blame or show_only_mismatch:
             o,val = split_option( line )
             if o:
                 last_val = None
-                try:
-                    if option_dict[o]:
-                        for f in option_dict[o]:
-                            blame_string += "{} ({}) ".format(f,option_dict[o][f])
-                            last_val = option_dict[o][f]
-                except Exception as e:
-                    # the symbol isn't in the option dict
-                    pass
+                # the symbol may not be in the option dict
+                if option_dict.get(o):
+                    for f in option_dict[o]:
+                        blame_string += "{} ({}) ".format(f,option_dict[o][f])
+                        last_val = option_dict[o][f]
 
                 o_noprefix = re.sub( "^CONFIG_", "", o )
 
@@ -1237,13 +1205,10 @@ if do_blame or show_only_mismatch:
                 if deeper_check or mismatch:
                     blame_analysis( o, val, blame_string, mismatch, show_only_mismatch, use_classifiers )
 
-                try:
-                    # delete any option we see, whatever is left, wasn't found in the .config at all
-                    # and is something we should be checking for mismatches.
-                    del syms_we_didnt_find_in_the_config[o]
-                except:
-                    # could warn here, something is up. We just read a config value we didn't expect
-                    pass
+                # delete any option we see, whatever is left, wasn't found in the .config at all
+                # and is something we should be checking for mismatches. (If it isn't there, we
+                # just read a config value we didn't expect; we could warn about that.)
+                syms_we_didnt_find_in_the_config.pop(o, None)
 
                 if o in syms_we_think_are_in_the_config:
                     # this matches the list of symbols we think have user values from above, so
