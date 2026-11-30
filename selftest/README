@@ -1,12 +1,13 @@
 kern-tools self-test
 ====================
 
-Hermetic regression tests for the bundled Kconfiglib (Kconfiglib/kconfiglib.py)
-and symbol_why.py. No kernel checkout and no compiler are required to run them.
+Hermetic regression tests for the bundled Kconfiglib (Kconfiglib/kconfiglib.py),
+symbol_why.py and the shell tools. No kernel checkout and no compiler are
+required to run them.
 
     ./run-selftest.sh          (or: make selftest)
 
-runs two independent checks and exits non-zero if either fails:
+runs three independent checks and exits non-zero if any fails:
 
 1. Kernel Kconfig parse
    ---------------------
@@ -41,6 +42,24 @@ runs two independent checks and exits non-zero if either fails:
    tristate case where the faithful "X || (cond == n)" encoding differs from a
    naive "!cond". This catches a *semantic* regression that the parse test
    (parse only) would miss. It needs no generated data and always runs.
+
+3. Tool exit codes and output streams
+   -----------------------------------
+   fixtures/tools/test_tools.sh runs scc (and its kconf.cmd), spp, kgit,
+   kgit-meta and kconf_check over small fixture trees (fixtures/tools/scc,
+   spp, kconf_check; the git repos for kgit/kgit-meta are built on the fly).
+   Each case runs in a fresh temp copy and checks:
+
+     - the exit code, including on every error path
+     - stdout holds only results (series, pre-processed file, located BSP,
+       meta dir, report) and diagnostics are on stderr
+     - the generated files (config.queue, meta-series, fixups, as_module
+       copies), and that a failed spp run doesn't leave a partial output
+
+   bitbake captures these tools' stdout as data (kernel-yocto.bbclass), so a
+   message on the wrong stream is a real bug. Needs bash, git and python3.
+   Point it at another tools dir with KT_TOOLS=/path/to/tools to compare an
+   older checkout.
 
 Notes
 -----

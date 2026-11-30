@@ -1,0 +1,3 @@
+define KMACHINE qemutest
+define KTYPE standard
+include cfg/foo.scc

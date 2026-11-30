@@ -1,7 +1,7 @@
 #!/bin/bash
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# kern-tools self-test. Two independent checks, both hermetic (no kernel
+# kern-tools self-test. Three independent checks, all hermetic (no kernel
 # checkout, no compiler required):
 #
 #   1. Parser stress test -- unpack the synced kernel Kconfig test data and
@@ -15,7 +15,11 @@
 #      check computed values, so a *semantic* regression (right parse, wrong
 #      value) is caught even though the data would still parse.
 #
-# Exit 0 only if both pass.
+#   3. Tool behaviour -- run scc, spp, kgit, kgit-meta and kconf_check over
+#      small fixture trees and check exit codes, which stream (stdout or
+#      stderr) each message lands on, and the files they generate.
+#
+# Exit 0 only if all pass.
 set -u
 
 here=$(dirname "$(readlink -f "$0")")
@@ -28,7 +32,7 @@ echo "== kern-tools self-test =="
 # ---- 1. kernel Kconfig parse -------------------------------------------------
 testdata="$here/kconfig-test-data.tar.gz"
 if [ -f "$testdata" ]; then
-    echo "[1/2] kernel Kconfig parse ($(head -1 "$here/kconfig-test-data.manifest" 2>/dev/null))"
+    echo "[1/3] kernel Kconfig parse ($(head -1 "$here/kconfig-test-data.manifest" 2>/dev/null))"
     tmp=$(mktemp -d)
     tar -xzf "$testdata" -C "$tmp"
     (
@@ -47,15 +51,24 @@ if [ -f "$testdata" ]; then
     fi
     rm -rf "$tmp"
 else
-    echo "[1/2] SKIP: no test data ($testdata). Generate it with ./sync-kernel-kconfig.sh <kernel-src>"
+    echo "[1/3] SKIP: no test data ($testdata). Generate it with ./sync-kernel-kconfig.sh <kernel-src>"
 fi
 
 # ---- 2. conditional-dependency semantics ------------------------------------
-echo "[2/2] conditional-dependency semantics"
+echo "[2/3] conditional-dependency semantics"
 if python3 "$here/fixtures/conditional_dep/test_conditional_dep.py"; then
     echo "      -> PASS"
 else
     echo "      -> FAIL (conditional-dep values diverge from kernel kconfig semantics)"
+    rc=1
+fi
+
+# ---- 3. tool exit codes and output streams ---------------------------------
+echo "[3/3] tool exit codes and output streams"
+if "$here/fixtures/tools/test_tools.sh"; then
+    echo "      -> PASS"
+else
+    echo "      -> FAIL (a tool's exit code, output stream or generated files changed)"
     rc=1
 fi
 

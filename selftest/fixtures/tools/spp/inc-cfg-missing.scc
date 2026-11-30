@@ -1,0 +1,2 @@
+include cfg/foo.scc
+include nope.cfg
