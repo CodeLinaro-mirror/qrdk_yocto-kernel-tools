@@ -177,6 +177,11 @@ if [ -n "$_rc_file" ] && [ -e "$_rc_file" ]; then
     done
 fi
 
+die() {
+    echo "[ERROR]: $@" >&2
+    exit 1
+}
+
 # returns 0 if "branch" or "branch/base" already exists
 # echos the name of the branch that matched
 check_branch() {
@@ -215,11 +220,12 @@ for fline in `cat ${meta_series}`; do
             new=$(echo ${b} | cut -d' ' -f2)
             x="$(check_branch ${new})"
             if [ $? -ne 0 ]; then
-                eval git branch -m ${old} ${new}
+                eval git branch -m ${old} ${new} ||
+                    die "rename of branch ${old} to ${new} failed"
             else
                 echo "[INFO]: branch ${new} already exists"
             fi
-            eval git checkout ${new}
+            eval git checkout ${new} || die "checkout of branch ${new} failed"
             ;;
         branch:*)
             dopatch=
@@ -228,13 +234,13 @@ for fline in `cat ${meta_series}`; do
             b="$(check_branch ${b})"
             if [ $? -ne 0 ]; then
                 echo "[INFO]: branch create: ${b}"
-                eval git checkout -b ${b}
+                eval git checkout -b ${b} || die "create of branch ${b} failed"
                 # clear any patch fence posts
                 rm -f .git/kgit-s2q.last
                 dopatch=t
             else
                 echo "[INFO]: reusing branch ${b}"
-                eval git checkout ${b}
+                eval git checkout ${b} || die "checkout of branch ${b} failed"
                 if [ -n "${resume}" ]; then
                     dopatch=t
                 fi
@@ -254,10 +260,8 @@ for fline in `cat ${meta_series}`; do
                     echo "[INFO]: patch queue \"${qname}\" detected, applying patches"
                     rm -f ${meta_dir}/series
                     ln -sf ${qname} ${meta_dir}/series
-                    kgit-s2q --gen -v --patches ${meta_dir}
-                    if [ $? -ne 0 ]; then
-                        exit 1
-                    fi
+                    kgit-s2q --gen -v --patches ${meta_dir} ||
+                        die "applying patch queue ${qname} to branch ${b} failed"
                 fi
             fi
             ;;
@@ -269,10 +273,8 @@ for fline in `cat ${meta_series}`; do
                 exit 1
             else
                 echo "[INFO]: branch merge: ${b}"
-                eval git merge -q --no-ff -m \"Merge branch ${b}\" ${b}
-                if [ $? -ne 0 ]; then
-                exit 1
-                fi
+                eval git merge -q --no-ff -m \"Merge branch ${b}\" ${b} ||
+                    die "merge of branch ${b} failed"
             fi
             ;;
         *)
