@@ -1,5 +1,4 @@
 kern_tools_LIST = kgit kgit-meta \
-		  kconf_check \
 		  kgit-create-buckets \
 		  get_defconfig scc \
 		  merge_config.sh spp kgit-s2q \
