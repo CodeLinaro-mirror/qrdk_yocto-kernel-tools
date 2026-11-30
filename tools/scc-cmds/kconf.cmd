@@ -1,5 +1,7 @@
 _debug() {
-    echo "[DEBUG]: $@" >&2
+    if [ -n "${verbose}" ]; then
+        echo "[DEBUG]: $@" >&2
+    fi
 }
 
 # processes .scc kconf commands of the format: kconf <type> <fragment>
