@@ -219,7 +219,10 @@ if [ -n "${artifacts_dir}" ]; then
 else
     LOGDIR=".kconf_scratch"
 fi
-mkdir -p ${LOGDIR}
+if ! mkdir -p ${LOGDIR}; then
+    echo "[ERROR]: kconf_check: could not create artifacts directory ${LOGDIR}" >&2
+    exit 1
+fi
 
 # On the fly list of all known hardware related Kconfig* files
 KCONF_HDW=$LOGDIR/hardware.kcf
@@ -295,6 +298,14 @@ if [ -n "${verbose}" ]; then
     echo "        merge_config.sh -O ${LOGDIR} -m ${configs_abs}" >&2
 fi
 merge_config.sh -O ${LOGDIR} -m ${configs_abs} &> ${LOGDIR}/merge_config_audit.log
+if [ $? -ne 0 ]; then
+    # without the merged config, the checks below would silently report
+    # nothing for the mismatch and redefinition audits
+    echo "[ERROR]: kconf_check: merge_config.sh failed, the config audit cannot run." >&2
+    echo "         See ${LOGDIR}/merge_config_audit.log:" >&2
+    tail -n 5 ${LOGDIR}/merge_config_audit.log | sed 's/^/           /' >&2
+    exit 1
+fi
 
 if [ -n "${metadata}" ]; then
     if [ -n "${verbose}" ]; then
