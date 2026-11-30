@@ -75,13 +75,13 @@ while [ $# -gt 0 ]; do
 done
 
 if [ ! $# -gt 0 ]; then
-    usage
-    exit
+    usage >&2
+    exit 1
 fi
 
 meta_series=$1
 if [ ! -e "$meta_series" ]; then
-    echo "ERROR. meta series '$meta_series' does not exist..."
+    echo "ERROR. meta series '$meta_series' does not exist..." >&2
     exit 1
 fi
 
@@ -265,7 +265,7 @@ for fline in `cat ${meta_series}`; do
             b=$(echo ${fline} | cut -d: -f2 | sed 's%^\ %%')
             check_branch ${b}
             if [ $? -ne 0 ]; then
-                echo "ERROR. branch ${b} does not exist, can't merge"
+                echo "ERROR. branch ${b} does not exist, can't merge" >&2
                 exit 1
             else
                 echo "[INFO]: branch merge: ${b}"
