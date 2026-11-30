@@ -42,7 +42,7 @@ EOF
 }
 
 if [ -z "$1" ]; then
-    usage
+    usage >&2
     exit 1
 fi
 
@@ -88,12 +88,12 @@ shift
 config_frags=$@
 
 if [ ! -f "${dot_config}" ]; then
-    echo "[ERROR]. Could not find .config (${dot_config})"
+    echo "[ERROR]. Could not find .config (${dot_config})" >&2
     exit 1
 fi
 
 if [ ! -f "${kernel_source}/Makefile" ]; then
-    echo "[ERROR]. Could not find kernel source in directory ${kernel_source}"
+    echo "[ERROR]. Could not find kernel source in directory ${kernel_source}" >&2
     exit 1
 fi
 
@@ -103,11 +103,11 @@ if [ -d ".kernel-meta" ]; then
     fi
 fi
 if [ -n "${verbose}" ]; then
-    echo "[INFO]: checking dot config: ${dot_config}"
-    echo "        Against kernel source: ${kernel_source}"
-    echo "        Against fragments: ${config_frags}"
+    echo "[INFO]: checking dot config: ${dot_config}" >&2
+    echo "        Against kernel source: ${kernel_source}" >&2
+    echo "        Against fragments: ${config_frags}" >&2
     if [ -n "${metadata}" ]; then
-        echo "        Against meta data: ${metadata}"
+        echo "        Against meta data: ${metadata}" >&2
     fi
 fi
 
@@ -291,20 +291,20 @@ fi
 # to our log directory, so we can process things later.
 #
 if [ -n "${verbose}" ]; then
-    echo "[INFO]: creating merged config"
-    echo "        merge_config.sh -O ${LOGDIR} -m ${configs_abs}"
+    echo "[INFO]: creating merged config" >&2
+    echo "        merge_config.sh -O ${LOGDIR} -m ${configs_abs}" >&2
 fi
 merge_config.sh -O ${LOGDIR} -m ${configs_abs} &> ${LOGDIR}/merge_config_audit.log
 
 if [ -n "${metadata}" ]; then
     if [ -n "${verbose}" ]; then
-        echo "[INFO]: meta data detected, classifying config options"
+        echo "[INFO]: meta data detected, classifying config options" >&2
     fi
 fi
 
 # check for per-fragment errors
 if [ -n "${verbose}" ]; then
-    echo "[INFO]: checking for per fragment errors"
+    echo "[INFO]: checking for per fragment errors" >&2
 fi
 SED_CONFIG_EXP="s/^\(# \)\{0,1\}\(CONFIG_[a-zA-Z0-9_]*\)[= ].*/\2/p"
 rm -f ${LOGDIR}/fragment_errors.txt
@@ -414,7 +414,7 @@ fi
 # done
 
 if [ -n "${verbose}" ]; then
-    echo "[INFO]: checking for redefinitions"
+    echo "[INFO]: checking for redefinitions" >&2
 fi
 # break the merge log down into parts that can be processed later
 grep -A2 "^Value of" ${LOGDIR}/merge_config_audit.log > ${LOGDIR}/redefinition.txt
@@ -423,7 +423,7 @@ grep -A2 "^Value of" ${LOGDIR}/merge_config_audit.log > ${LOGDIR}/redefinition.t
 # the actual kernel configuration. We check that against the one passed to this
 # script, that WAS run throught he process.
 if [ -n "${verbose}" ]; then
-    echo "[INFO]: checking for dropped CONFIG_ entries"
+    echo "[INFO]: checking for dropped CONFIG_ entries" >&2
 fi
 rm -f ${LOGDIR}/mismatch.cfg
 rm -f ${LOGDIR}/mismatch.txt
@@ -462,7 +462,7 @@ done
 # Find the options that are just obsolete trash and don't exist in any
 # file whatsoever (leftovers from kernel uprev, etc etc)
 if [ -n "${verbose}" ]; then
-    echo "[INFO]: checking for invalid/obsolete CONFIG_ entries"
+    echo "[INFO]: checking for invalid/obsolete CONFIG_ entries" >&2
 fi
 rm -f ${LOGDIR}/invalid.cfg
 touch ${LOGDIR}/invalid.cfg
@@ -520,11 +520,11 @@ fi
 # unnoticed across many builds. Fail the audit loudly if the parse self-test fails.
 sw_selftest_out=$(srctree=. CC=gcc ARCH=x86 symbol_why.py --selftest --ksrc="." 2>&1)
 if [ $? -ne 0 ]; then
-    echo "[ERROR]: kconf_check: symbol_why.py self-test failed. The config audit cannot"
-    echo "         analyze symbols -- this usually means the bundled Kconfiglib can no"
-    echo "         longer parse the kernel's Kconfig (e.g. a new Kconfig grammar feature"
-    echo "         needs a Kconfiglib update). symbol_why.py --selftest output:"
-    echo "${sw_selftest_out}" | sed 's/^/           /'
+    echo "[ERROR]: kconf_check: symbol_why.py self-test failed. The config audit cannot" >&2
+    echo "         analyze symbols -- this usually means the bundled Kconfiglib can no" >&2
+    echo "         longer parse the kernel's Kconfig (e.g. a new Kconfig grammar feature" >&2
+    echo "         needs a Kconfiglib update). symbol_why.py --selftest output:" >&2
+    echo "${sw_selftest_out}" | sed 's/^/           /' >&2
     exit 1
 fi
 
