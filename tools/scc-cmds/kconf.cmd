@@ -51,10 +51,10 @@ kconf() {
     # a new name, change all the options to =m and then feed that new fragment
     # name to the rest of the processing
     if [ -n "$as_module" ]; then
-        cp -f "$frag" "${outdir}/configs/${cbranch_name}/${relative_config_dir}/override-${simple_config_name}"
+        simple_module_overrides_name="module-override-${simple_config_name}"
+        cp -f "$frag" "${outdir}/configs/${cbranch_name}/${relative_config_dir}/${simple_module_overrides_name}"
         # switch all the options to =m
-        sed -i 's/=\by\b/=m/g' "${outdir}/configs/${cbranch_name}/${relative_config_dir}/module-override-${simple_config_name}"
-        simple_module_overrides_name=$(basename ${module-override-$frag})
+        sed -i 's/=\by\b/=m/g' "${outdir}/configs/${cbranch_name}/${relative_config_dir}/${simple_module_overrides_name}"
     fi
 
     # Were there any override statements in the fragment ? These are of the format:
