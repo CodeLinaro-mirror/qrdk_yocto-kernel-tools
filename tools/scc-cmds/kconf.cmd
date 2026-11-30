@@ -42,15 +42,26 @@ kconf() {
     fi
 
     #echo "copying config: ${simple_config_name} to ${outdir}/configs/${cbranch_name}/${relative_config_dir}" >&2
+    # spp -w passes a fragment it can't find through unresolved. Report it,
+    # and still queue it below so the configuration merge fails on it, but
+    # there is nothing to copy, convert or scan.
+    local missing=""
+    if [ ! -f "$frag" ]; then
+        err "[ERROR]: kconf fragment $frag not found"
+        missing=t
+    fi
+
     # we could compare the source and dest, and either warn or clobber, but
     # for now, we just clobber
-    cp -f "$frag" "${outdir}/configs/${cbranch_name}/${relative_config_dir}"
+    if [ -z "$missing" ]; then
+        cp -f "$frag" "${outdir}/configs/${cbranch_name}/${relative_config_dir}"
+    fi
     local simple_module_overrides_name=""
 
     # if the kconf was included "as_module", then we copy the fragment to
     # a new name, change all the options to =m and then feed that new fragment
     # name to the rest of the processing
-    if [ -n "$as_module" ]; then
+    if [ -n "$as_module" ] && [ -z "$missing" ]; then
         simple_module_overrides_name="module-override-${simple_config_name}"
         cp -f "$frag" "${outdir}/configs/${cbranch_name}/${relative_config_dir}/${simple_module_overrides_name}"
         # switch all the options to =m
@@ -64,7 +75,10 @@ kconf() {
     #  - if the expression evaluates to non-zero (aka "something"), then we create
     #    a fixup that is a sed expression to modify the value later. We could just
     #    do the switch, but that suffers from being hidden and hence hard to debug.
-    overrides=$($grep '# OVERRIDE:' "${outdir}/configs/${cbranch_name}/${relative_config_dir}/${simple_config_name}")
+    overrides=""
+    if [ -z "$missing" ]; then
+        overrides=$($grep '# OVERRIDE:' "${outdir}/configs/${cbranch_name}/${relative_config_dir}/${simple_config_name}")
+    fi
     if [ -n "$overrides" ]; then
         _debug "overrides found: $overrides"
 
@@ -114,25 +128,27 @@ kconf() {
     fi
 
     # if there are any classifiers in the fragment dir, we copy them as well
-    frag_dir=$(dirname ${frag})
-    # echo "frag dir: ${frag_dir}" >&2
-    for c in ${frag_dir}/*.kcf ${frag_dir}/hardware.cfg ${frag_dir}/non-hardware.cfg ${frag_dir}/required.cfg ${frag_dir}/optional.cfg ${frag_dir}/y_or_m_enabled.cfg; do
-        local simple_special_name=$(basename ${c})
-        if [ -e "${c}" ]; then
-            cp -f ${c} "${outdir}/configs/${cbranch_name}/${relative_config_dir}"
-            # echo "c: ${c}" >&2
-            # echo "relative config dir: ${relative_config_dir}"  >&2
-            # echo "cbranch: ${cbranch_name}"  >&2
-            # echo "outdir: ${outdir}"  >&2
-            # echo "config: ${outdir}/configs/${cbranch_name}/${relative_config_dir}/${simple_special_name}" >&2
-            if [ "${c}" == "${frag_dir}/non-hardware.cfg" ]; then
-                echo ${outdir}/configs/${cbranch_name}/${relative_config_dir}/${simple_special_name} >> ${outdir}/non-hardware_frags.txt
+    if [ -z "$missing" ]; then
+        frag_dir=$(dirname ${frag})
+        # echo "frag dir: ${frag_dir}" >&2
+        for c in ${frag_dir}/*.kcf ${frag_dir}/hardware.cfg ${frag_dir}/non-hardware.cfg ${frag_dir}/required.cfg ${frag_dir}/optional.cfg ${frag_dir}/y_or_m_enabled.cfg; do
+            local simple_special_name=$(basename ${c})
+            if [ -e "${c}" ]; then
+                cp -f ${c} "${outdir}/configs/${cbranch_name}/${relative_config_dir}"
+                # echo "c: ${c}" >&2
+                # echo "relative config dir: ${relative_config_dir}"  >&2
+                # echo "cbranch: ${cbranch_name}"  >&2
+                # echo "outdir: ${outdir}"  >&2
+                # echo "config: ${outdir}/configs/${cbranch_name}/${relative_config_dir}/${simple_special_name}" >&2
+                if [ "${c}" == "${frag_dir}/non-hardware.cfg" ]; then
+                    echo ${outdir}/configs/${cbranch_name}/${relative_config_dir}/${simple_special_name} >> ${outdir}/non-hardware_frags.txt
+                fi
+                if [ "${c}" == "${frag_dir}/hardware.cfg" ]; then
+                    echo ${outdir}/configs/${cbranch_name}/${relative_config_dir}/${simple_special_name} >> ${outdir}/hardware_frags.txt
+                fi
             fi
-            if [ "${c}" == "${frag_dir}/hardware.cfg" ]; then
-                echo ${outdir}/configs/${cbranch_name}/${relative_config_dir}/${simple_special_name} >> ${outdir}/hardware_frags.txt
-            fi
-        fi
-    done
+        done
+    fi
 
     eval echo "configs/${cbranch_name}/${relative_config_dir}/${simple_config_name} \# ${type}" >> "${configqueue}"
     eval echo "\$text" $outfile_append
