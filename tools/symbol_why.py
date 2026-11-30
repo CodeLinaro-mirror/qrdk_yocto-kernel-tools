@@ -62,226 +62,6 @@ def warning( msg ):
 def diag( msg ):
     print( msg, file=sys.stderr )
 
-dotconfig = ''
-ksrc = ''
-verbose = ''
-show_summary = False
-show_vars = False
-show_selected = False
-show_prompt = False
-show_conditions = False
-show_value = False
-
-show_redefinitions = True
-show_only_mismatch = False
-strict = False
-
-parser = argparse.ArgumentParser(
-                formatter_class=argparse.ArgumentDefaultsHelpFormatter,
-                description="Kconfig symbol determination")
-
-parser.add_argument("-c", "--dotconfig",
-                    help="path to the .config to load")
-parser.add_argument("-s", "--ksrc",
-                    help="path to the kernel source")
-parser.add_argument("-v", action='store_true',
-                    help="verbose")
-parser.add_argument("--summary", action='store_true',
-                    help="Show variable summary")
-parser.add_argument("--blame", action='store_true',
-                    help="perform config blame on symbol (or whole config)" )
-parser.add_argument("--sanity", action='store_true',
-                    help="perform config sanity on symbol (or whole config)" )
-parser.add_argument("--selftest", action='store_true',
-                    help="parse the kernel Kconfig and exit (0 on success). Verifies "
-                         "that the bundled Kconfiglib can parse this kernel tree; needs "
-                         "neither a .config nor a config.queue" )
-parser.add_argument("--extended", action='store_true',
-                    help="output extended config information" )
-parser.add_argument("--invalid", action='store_true',
-                    help="process option or whole config for invalid specifications" )
-parser.add_argument("--classify", action='store_true',
-                    help="If present, use hardware/non-hardware classifiers to filter options" )
-parser.add_argument("--mismatches", action='store_true',
-                    help="Show .config values that do not match user defined values" )
-parser.add_argument("--strict", action='store_true',
-                    help="When checking or processing, strictly apply ARCH and other config settings (i.e. no global checking will be done)" )
-parser.add_argument("-f", "--filter",
-                    help="Path to a file containg a list of options to filter out of reports. Or a comma separate list of options.")
-parser.add_argument("--all", action='store_true',
-                    help="process all options, whether they are user set values or not" )
-parser.add_argument("config", help="configuration option to check", nargs="?", default=None)
-parser.add_argument('args', help="<path to .config> <path to kernel source tree>", nargs=argparse.REMAINDER)
-
-args, unknownargs = parser.parse_known_args()
-
-do_blame = False
-do_summary = False
-do_sanity = False
-do_selftest = False
-do_analysis = False
-do_invalid = False
-do_all = False
-filter_file_or_list = ""
-use_classifiers = False
-
-# pull these out of args, since we want to test the variables .. and they
-# can bet set by more than the command line
-if args.dotconfig:
-    dotconfig=args.dotconfig
-if args.ksrc:
-    ksrc=args.ksrc
-if args.v:
-    verbose=True
-if args.config:
-    option=args.config
-else:
-    option=""
-if args.summary:
-    do_summary=args.summary
-if args.blame:
-    do_blame = args.blame
-if args.sanity:
-    do_sanity = args.sanity
-if args.selftest:
-    do_selftest = args.selftest
-if args.extended:
-    do_analysis = args.extended
-if args.invalid:
-    do_invalid = args.invalid
-if args.mismatches:
-    show_only_mismatch = args.mismatches
-if args.strict:
-    strict = args.strict
-if args.filter:
-    filter_file_or_list = args.filter
-if args.all:
-    do_all = args.all
-if args.classify:
-    use_classifiers = True
-
-
-# a little extra processing, since argparse will stop at the first non
-# dashed option. We take whatever is left over, check to see if all our
-# options are defined .. and if they aren't we use these ones.
-
-for opt in args.args:
-    if opt == '-h' or opt == "--help":
-        parser.print_help()
-        sys.exit()
-    elif opt == '-v':
-        verbose=1
-    elif opt == '--summary':
-        do_summary=True
-    elif re.match( "--dotconfig=*", opt):
-        temp, dotconfig = opt.split('=', 2)
-    elif re.match( "--ksrc=*", opt):
-        temp, ksrc = opt.split('=', 2)
-    else:
-        if re.match( r".*\.config", opt ):
-            dotconfig=opt
-        elif not ksrc:
-            ksrc=opt
-
-if option and do_sanity:
-    if not do_summary:
-        # forcing summary on, since single variable is being prcessed
-        do_summary = True
-
-if option and do_analysis:
-    if not do_summary:
-        # forcing summary on, since single variable is being prcessed
-        do_summary = True
-
-if not do_selftest and not os.path.exists( dotconfig ):
-    error( ".config '%s' does not exist" % dotconfig )
-    sys.exit(1)
-
-
-filter_list = []
-if filter_file_or_list:
-    list_of_options = []
-    if os.path.exists( filter_file_or_list ):
-        # open and read the options, one per line
-        with open(filter_file_or_list) as fp:
-            for cnt, line in enumerate(fp):
-                list_of_options.append(line.rstrip())
-
-    if not list_of_options:
-        list_of_options = filter_file_or_list.split(',')
-
-    # create a list of CONFIG_ REMOVED options
-    for o in list_of_options:
-        m = re.match( r"CONFIG_([^= ]+)", o)
-        if m and m.group(1):
-            filter_list.append( m.group(1) )
-        else:
-            filter_list.append( o )
-
-
-# There are three required environment variables:
-#  - KERNELVERSION
-#  - SRCARCH
-#  - ARCH
-#  - srctree
-#  - CC
-#
-# If SRCARCH isn't set, but ARCH is, we simply make SRCARCH=ARCH, but
-# other missing variables are an error
-#
-if not os.getenv("KERNELVERSION"):
-    if not do_selftest:
-        hconfig = open( dotconfig )
-        for line in hconfig:
-            line = line.rstrip()
-            x = re.match( r"^# .*Linux/\w*\s*([0-9]*\.[0-9]*\.[0-9]*).*Kernel Configuration", line )
-            if x:
-                os.environ["KERNELVERSION"] = x.group(1)
-                if verbose:
-                    diag( "[INFO]: kernel version %s found in .config, if this is incorrect, set KERNELVERSION in the environement" % x.group(1) )
-
-    if not os.getenv("KERNELVERSION"):
-        os.environ["KERNELVERSION"] = "4.7"
-        if verbose:
-            diag( "[INFO]: default kernel version 4.7 used, if this is incorrect, set KERNELVERSION in the environement" )
-
-if not os.getenv("SRCARCH"):
-    if os.getenv("ARCH"):
-        os.environ["SRCARCH"] = os.getenv("ARCH")
-    else:
-        error( "source arch must be set (via SRCARCH environment variable)" )
-        sys.exit(1)
-
-if not os.getenv("ARCH"):
-    error( "arch must be set (via ARCH environment variable)" )
-    sys.exit(1)
-
-if not os.getenv("CC"):
-    os.environ["CC"] = "gcc"
-    warning( "CC not found in environment, setting to gcc" )
-
-if not os.getenv("LD"):
-    os.environ["LD"] = "ld"
-    warning( "LD not found in environment, setting to ld" )
-
-if not ksrc:
-    ksrc = "."
-
-os.environ["srctree"] = ksrc
-
-kconf = ksrc + "/Kconfig"
-if not os.path.exists( kconf ):
-    error( "kernel source directory '%s' does not contain a top level Kconfig file" % ksrc )
-    sys.exit(1)
-
-if verbose:
-    diag( "[INFO]: dotconfig: " + dotconfig )
-    diag( "[INFO]: ksrc: " + ksrc )
-    diag( "[INFO]: option: " + option )
-    diag( "[INFO]: kernel ver: " + format(os.getenv("KERNELVERSION")) )
-    diag( "[INFO]: src arch: " + os.getenv("SRCARCH") )
-    diag( "[INFO]: arch: " + os.getenv("ARCH") )
-
 def _is_num(name):
     # Heuristic to see if a symbol name looks like a number, for nicer output
     # when printing expressions. Things like 16 are actually symbol names, only
@@ -543,7 +323,11 @@ def split_option( config_option_str ):
 
     return opt,val
 
-def blame_analysis( option, val, blame_string, mismatch, show_only_mismatch, use_classifiers = False ):
+# conf: the loaded Kconfig. last_val: the value the fragments set the option
+# to (only used for a mismatch). hw_dict / non_hw_dict: classifications
+# from config_queue_read().
+def blame_analysis( conf, option, val, last_val, blame_string, mismatch, show_only_mismatch,
+                    use_classifiers, hw_dict, non_hw_dict, verbose ):
     if re.match( "^CONFIG_", option ):
         o = option
     else:
@@ -600,7 +384,7 @@ def blame_analysis( option, val, blame_string, mismatch, show_only_mismatch, use
         print( selected_by )
 
 
-def config_queue_read( config_queue_file ):
+def config_queue_read( config_queue_file, ksrc, use_classifiers, verbose ):
     if verbose:
         diag( "[INFO]: reading config.queue from: %s" % config_queue_file )
 
@@ -861,391 +645,625 @@ def config_queue_read( config_queue_file ):
 
 # Create a Config object representing a Kconfig configuration. (Any number of
 # these can be created -- the library has no global state.
-show_errors = False
-if verbose:
-    show_errors = True
+def build_parser():
+    parser = argparse.ArgumentParser(
+                    formatter_class=argparse.ArgumentDefaultsHelpFormatter,
+                    description="Kconfig symbol determination")
 
-conf = kconfiglib.Kconfig( kconf, show_errors, show_errors )
+    parser.add_argument("-c", "--dotconfig",
+                        help="path to the .config to load")
+    parser.add_argument("-s", "--ksrc",
+                        help="path to the kernel source")
+    parser.add_argument("-v", action='store_true',
+                        help="verbose")
+    parser.add_argument("--summary", action='store_true',
+                        help="Show variable summary")
+    parser.add_argument("--blame", action='store_true',
+                        help="perform config blame on symbol (or whole config)" )
+    parser.add_argument("--sanity", action='store_true',
+                        help="perform config sanity on symbol (or whole config)" )
+    parser.add_argument("--selftest", action='store_true',
+                        help="parse the kernel Kconfig and exit (0 on success). Verifies "
+                             "that the bundled Kconfiglib can parse this kernel tree; needs "
+                             "neither a .config nor a config.queue" )
+    parser.add_argument("--extended", action='store_true',
+                        help="output extended config information" )
+    parser.add_argument("--invalid", action='store_true',
+                        help="process option or whole config for invalid specifications" )
+    parser.add_argument("--classify", action='store_true',
+                        help="If present, use hardware/non-hardware classifiers to filter options" )
+    parser.add_argument("--mismatches", action='store_true',
+                        help="Show .config values that do not match user defined values" )
+    parser.add_argument("--strict", action='store_true',
+                        help="When checking or processing, strictly apply ARCH and other config settings (i.e. no global checking will be done)" )
+    parser.add_argument("-f", "--filter",
+                        help="Path to a file containg a list of options to filter out of reports. Or a comma separate list of options.")
+    parser.add_argument("--all", action='store_true',
+                        help="process all options, whether they are user set values or not" )
+    parser.add_argument("config", help="configuration option to check", nargs="?", default=None)
+    parser.add_argument('args', help="<path to .config> <path to kernel source tree>", nargs=argparse.REMAINDER)
 
-if do_selftest:
-    # We got here, so the bundled Kconfiglib parsed the kernel's Kconfig
-    # successfully. That is all the self-test checks -- bail out before the
-    # .config / config.queue processing, which needs build artifacts.
-    print( "[INFO]: symbol_why.py self-test: Kconfig parsed successfully" )
-    sys.exit(0)
+    return parser
 
-# Load values from a .config file.
-conf.load_config( dotconfig )
 
-sym = None
-if option:
-    if option.startswith( "CONFIG_" ):
-        option_orig = option
-        option = option.replace( "CONFIG_", "" )
+def main():
+    dotconfig = ''
+    ksrc = ''
+    verbose = ''
+    show_summary = False
+    show_vars = False
+    show_selected = False
+    show_prompt = False
+    show_conditions = False
+    show_value = False
+
+    show_redefinitions = True
+    show_only_mismatch = False
+    strict = False
+
+    parser = build_parser()
+
+    args, unknownargs = parser.parse_known_args()
+
+    do_blame = False
+    do_summary = False
+    do_sanity = False
+    do_selftest = False
+    do_analysis = False
+    do_invalid = False
+    do_all = False
+    filter_file_or_list = ""
+    use_classifiers = False
+
+    # pull these out of args, since we want to test the variables .. and they
+    # can bet set by more than the command line
+    if args.dotconfig:
+        dotconfig=args.dotconfig
+    if args.ksrc:
+        ksrc=args.ksrc
+    if args.v:
+        verbose=True
+    if args.config:
+        option=args.config
     else:
-        option = option
-        option_orig = "CONFIG_" + option
+        option=""
+    if args.summary:
+        do_summary=args.summary
+    if args.blame:
+        do_blame = args.blame
+    if args.sanity:
+        do_sanity = args.sanity
+    if args.selftest:
+        do_selftest = args.selftest
+    if args.extended:
+        do_analysis = args.extended
+    if args.invalid:
+        do_invalid = args.invalid
+    if args.mismatches:
+        show_only_mismatch = args.mismatches
+    if args.strict:
+        strict = args.strict
+    if args.filter:
+        filter_file_or_list = args.filter
+    if args.all:
+        do_all = args.all
+    if args.classify:
+        use_classifiers = True
 
-    # make sure the option is valid (before indexing conf.syms, which
-    # would otherwise raise a KeyError traceback)
-    if option not in conf.syms:
-        error( "config '{}' not found in the configuration".format(option) )
+
+    # a little extra processing, since argparse will stop at the first non
+    # dashed option. We take whatever is left over, check to see if all our
+    # options are defined .. and if they aren't we use these ones.
+
+    for opt in args.args:
+        if opt == '-h' or opt == "--help":
+            parser.print_help()
+            sys.exit()
+        elif opt == '-v':
+            verbose=1
+        elif opt == '--summary':
+            do_summary=True
+        elif re.match( "--dotconfig=*", opt):
+            temp, dotconfig = opt.split('=', 2)
+        elif re.match( "--ksrc=*", opt):
+            temp, ksrc = opt.split('=', 2)
+        else:
+            if re.match( r".*\.config", opt ):
+                dotconfig=opt
+            elif not ksrc:
+                ksrc=opt
+
+    if option and do_sanity:
+        if not do_summary:
+            # forcing summary on, since single variable is being prcessed
+            do_summary = True
+
+    if option and do_analysis:
+        if not do_summary:
+            # forcing summary on, since single variable is being prcessed
+            do_summary = True
+
+    if not do_selftest and not os.path.exists( dotconfig ):
+        error( ".config '%s' does not exist" % dotconfig )
         sys.exit(1)
 
-    sym = conf.syms[option]
 
-    nodes = referencing_nodes(conf.top_node, conf.syms[option])
-    if not nodes:
-        print("[WARNING]: no references to {} found".format(option))
+    filter_list = []
+    if filter_file_or_list:
+        list_of_options = []
+        if os.path.exists( filter_file_or_list ):
+            # open and read the options, one per line
+            with open(filter_file_or_list) as fp:
+                for cnt, line in enumerate(fp):
+                    list_of_options.append(line.rstrip())
 
-frag_dict,option_dict,issues_dict,hw_dict,non_hw_dict,y_or_m_dict = config_queue_read( ".kernel-meta/config.queue" )
+        if not list_of_options:
+            list_of_options = filter_file_or_list.split(',')
 
-
-# TODO: this should be a shared routine with the config queue reader
-#       one that you pass a Kconfig file, and it returns a list of all
-#       the options in it
-kconfigs = glob.glob( ksrc + "/**/Kconfig*", recursive=True )
-all_configs = []
-for k in kconfigs:
-    with open( k ) as kconfig_file:
-        for kline in kconfig_file:
-            m = re.match( r"^(menu).*config (\w*)", kline )
-            if m:
-                o_noprefix = m.group(2)
-                all_configs.append( "CONFIG_" + o_noprefix.rstrip())
-            m = re.match( r"^config (\w*)", kline )
-            if m:
-                o_noprefix = m.group(1)
-                all_configs.append( "CONFIG_" + o_noprefix.rstrip())
-
-# some defaults, until we get the command line arguments implemented
-sanity = True
-
-if option:
-    if do_summary:
-        print( "[INFO]: option '%s' summary:" % option )
-
-        print( "   - raw config:\n" )
-        conf_str = str(conf.syms[option])
-        conf_str_indented = textwrap.indent( conf_str, '        ' )
-        print( "%s" % conf_str_indented )
-
-        print( "" )
-
-        if option in conf.syms:
-            print( "   - value in .config is: '%s'" % (conf.syms[option].str_value ))
-
-
-        print("   - visibility: " + kconfiglib.TRI_TO_STR[sym.visibility])
-        print("   - currently assignable values: " +
-                  ", ".join([kconfiglib.TRI_TO_STR[v] for v in sym.assignable]))
-
-        for node in sym.nodes:
-            print( "   - defined at: {}:{}".format(node.filename, node.linenr))
-
-
-        if option_orig in option_dict:
-            print( "   - referenced by the following fragments:" )
-            for f in list(option_dict[option_orig].keys()):
-                f_str = "- {}".format(f)
-                f_str = textwrap.indent( f, '             ' )
-                print( f_str )
-
-    if do_sanity:
-        # Perform some single option specific sanity checks
-        latched_value = ""
-        for fragment in frag_dict:
-            config_option_dict= frag_dict[fragment]
-            if option_orig not in config_option_dict:
-                continue
-            config_val = config_option_dict[option_orig]
-            if latched_value:
-                print( "   - assignment details: %s [%s] -> %s [%s]" %
-                       (list(latched_value.keys())[0], list(latched_value.values())[0], fragment, config_val) )
-            latched_value = { fragment : config_val }
-            # print( "DBG: %s sets option %s" % (fragment, option_orig) )
-else:
-    if do_sanity:
-        # perform some global sanity checks, since no option was passed, or
-        # continue to do them below during the processing
-
-        # this is currently always on, so if you pass --sanity, you get the
-        # redefinitions. It could be wired up to the command line in the future
-        if show_redefinitions:
-            # sanity #1. Show redefined config options
-            first_option = True
-            for o in issues_dict["redefined_option"]:
-
-                m = re.match( r"CONFIG_([^= ]+)", o)
-                if m and m.group(1):
-                    testopt = m.group(1)
-                    if testopt in filter_list:
-                        # if the option is being filtered out, skip ..
-                        continue
-
-                fragments_defining_option = issues_dict["redefined_option"][o]
-                if len( fragments_defining_option ) > 1:
-                    if first_option:
-                        print( "[INFO]: redefined configuration option report:\n" )
-                        first_option = False
-                    print( "    - option {} is defined more than once".format( o ) )
-                    for k in fragments_defining_option:
-                        val = fragments_defining_option[k]
-                        print( "       - {} ({})".format(k,val) )
-
-    if do_invalid:
-        # sanity #2. duplicate options in a single fragment
-        first_option = True
-        for f in issues_dict["duplicated_option"]:
-            for o in issues_dict["duplicated_option"][f]:
-                m = re.match( r"CONFIG_([^= ]+)", o)
-                if m and m.group(1):
-                    testopt = m.group(1)
-                    if testopt in filter_list:
-                        # if the option is being filtered out, skip ..
-                        continue
-
-                if first_option:
-                    print( "\n[INFO]: Fragments with duplicated configuration options:" )
-                    first_option = False
-
-                print( "    - fragment {} has a duplicated option: {}".format( f, o ) )
-
-
-    if do_invalid:
-        # sanity #3. invalid formatting of options
-        first_option = True
-        for f in issues_dict["malformated_option"]:
-            if first_option:
-                print( "\n[INFO]: Fragments with badly formatted configuration options:" )
-                first_option = False
-
-            for o in issues_dict["malformated_option"][f]:
-                print( "    - fragment {} has the following issues: {}".format( f, o ) )
-
-banner_string = "\n"
-if do_analysis:
-    if not option:
-        #print( "[NOTE]: no specific option defined, full config analysis follows\n" )
-        banner_string += "[NOTE]: no specific option defined, full config analysis follows\n"
-    else:
-        #print( "[NOTE]: extended configuration analysis for: %s\n" % option )
-        banner_string += "[NOTE]: extended configuration analysis for: {}\n".format( option )
-
-
-# gather some information on the configuration, we'll use this later
-invalid_fragment_syms = list(option_dict.keys())
-syms_we_think_are_in_the_config = {}
-syms_user = OrderedDict()
-syms_not_user = OrderedDict()
-
-for o in conf.syms:
-    if "CONFIG_" + o in invalid_fragment_syms:
-        invalid_fragment_syms.remove( "CONFIG_" + o )
-
-    if conf.syms[o].user_value != None:
-        syms_we_think_are_in_the_config["CONFIG_" + o] = True
-        syms_user[o] = conf.syms[o]
-    else:
-        syms_not_user[o] = conf.syms[o]
-
-if syms_user:
-    banner_string += "[NOTE]: user selected configs:\n"
-
-options_string = ""
-for o in syms_user:
-    analysis = False
-    if do_analysis:
-        if option:
-            if option == o:
-                analysis = True
-        else:
-            analysis = True
-
-    if conf.syms[o].user_value != None:
-        if analysis:
-            options_string +=   "   - '{}' is a user set value, which resolved to: {} ({})\n".format(
-                   o, conf.syms[o].user_value,conf.syms[o].str_value )
-
-            for node in conf.syms[o].nodes:
-                options_string += "       - defined at {}:{}\n".format(node.filename, node.linenr)
-
-            if verbose or option == o:
-                # only do this in verbose mode, since it takes a while .. so you need
-                # to chose to wait.
-                # progress, on stderr so it stays out of the analysis output
-                print( ".", end = " ", flush=True, file=sys.stderr )
-                nodes = referencing_nodes(conf.top_node, conf.syms[o])
-                if not nodes:
-                    options_string += "   - '{}' has no references\n".format( o )
-                else:
-                    options_string += "   - '{}' is referenced by ({}) Kconfigs\n".format (o,len(nodes))
-                    if verbose:
-                        for n in nodes:
-                            n_string = str(n).split('\n')[0]
-                            options_string += "           - {}\n".format( n_string )
-
-            selected = conf.syms[o].selects
-            if selected:
-                options_string += "       - selected values:\n"
-                for s in selected:
-                    options_string += "              - {}\n".format(s[0].name)
-
-            if conf.syms[o].rev_dep is not conf.syms[o].kconfig.n:
-                options_string += "       - '{}' is selected\n".format( o )
-            elif conf.syms[o].weak_rev_dep is not conf.syms[o].kconfig.n:
-                options_string += "       - '{}' is implied\n".format( o )
+        # create a list of CONFIG_ REMOVED options
+        for o in list_of_options:
+            m = re.match( r"CONFIG_([^= ]+)", o)
+            if m and m.group(1):
+                filter_list.append( m.group(1) )
             else:
-                pass
+                filter_list.append( o )
 
-if options_string:
-    print( banner_string )
-    print( options_string )
 
-banner_string = ""
-options_string = ""
-if syms_not_user:
-    if do_analysis and do_all:
-        banner_string = "[NOTE]: calculated configs:\n\n"
+    # There are three required environment variables:
+    #  - KERNELVERSION
+    #  - SRCARCH
+    #  - ARCH
+    #  - srctree
+    #  - CC
+    #
+    # If SRCARCH isn't set, but ARCH is, we simply make SRCARCH=ARCH, but
+    # other missing variables are an error
+    #
+    if not os.getenv("KERNELVERSION"):
+        if not do_selftest:
+            hconfig = open( dotconfig )
+            for line in hconfig:
+                line = line.rstrip()
+                x = re.match( r"^# .*Linux/\w*\s*([0-9]*\.[0-9]*\.[0-9]*).*Kernel Configuration", line )
+                if x:
+                    os.environ["KERNELVERSION"] = x.group(1)
+                    if verbose:
+                        diag( "[INFO]: kernel version %s found in .config, if this is incorrect, set KERNELVERSION in the environement" % x.group(1) )
 
-for o in syms_not_user:
-    analysis = False
-    if do_analysis:
-        if option:
-            if option == o:
-                analysis = True
+        if not os.getenv("KERNELVERSION"):
+            os.environ["KERNELVERSION"] = "4.7"
+            if verbose:
+                diag( "[INFO]: default kernel version 4.7 used, if this is incorrect, set KERNELVERSION in the environement" )
+
+    if not os.getenv("SRCARCH"):
+        if os.getenv("ARCH"):
+            os.environ["SRCARCH"] = os.getenv("ARCH")
         else:
-            analysis = True
+            error( "source arch must be set (via SRCARCH environment variable)" )
+            sys.exit(1)
 
-    if analysis and do_all:
-        options_string += "   - '{}' was NOT in the .config, resolved value: {}\n".format(o,conf.syms[o].str_value)
-        if conf.syms[o].rev_dep is not conf.syms[o].kconfig.n:
-            options_string += "   - '{}' is selected\n".format( o )
-        elif conf.syms[o].weak_rev_dep is not conf.syms[o].kconfig.n:
-            options_string += "   - '{}' is implied\n".format( o )
+    if not os.getenv("ARCH"):
+        error( "arch must be set (via ARCH environment variable)" )
+        sys.exit(1)
 
-if options_string:
-    print( banner_string )
-    print( options_string )
+    if not os.getenv("CC"):
+        os.environ["CC"] = "gcc"
+        warning( "CC not found in environment, setting to gcc" )
 
-## TODO: rename do_analysis to do_extended to match the command line option name
-if do_analysis or do_invalid:
-    if not option:
-        if invalid_fragment_syms:
+    if not os.getenv("LD"):
+        os.environ["LD"] = "ld"
+        warning( "LD not found in environment, setting to ld" )
+
+    if not ksrc:
+        ksrc = "."
+
+    os.environ["srctree"] = ksrc
+
+    kconf = ksrc + "/Kconfig"
+    if not os.path.exists( kconf ):
+        error( "kernel source directory '%s' does not contain a top level Kconfig file" % ksrc )
+        sys.exit(1)
+
+    if verbose:
+        diag( "[INFO]: dotconfig: " + dotconfig )
+        diag( "[INFO]: ksrc: " + ksrc )
+        diag( "[INFO]: option: " + option )
+        diag( "[INFO]: kernel ver: " + format(os.getenv("KERNELVERSION")) )
+        diag( "[INFO]: src arch: " + os.getenv("SRCARCH") )
+        diag( "[INFO]: arch: " + os.getenv("ARCH") )
+
+    show_errors = False
+    if verbose:
+        show_errors = True
+
+    conf = kconfiglib.Kconfig( kconf, show_errors, show_errors )
+
+    if do_selftest:
+        # We got here, so the bundled Kconfiglib parsed the kernel's Kconfig
+        # successfully. That is all the self-test checks -- bail out before the
+        # .config / config.queue processing, which needs build artifacts.
+        print( "[INFO]: symbol_why.py self-test: Kconfig parsed successfully" )
+        sys.exit(0)
+
+    # Load values from a .config file.
+    conf.load_config( dotconfig )
+
+    sym = None
+    if option:
+        if option.startswith( "CONFIG_" ):
+            option_orig = option
+            option = option.replace( "CONFIG_", "" )
+        else:
+            option = option
+            option_orig = "CONFIG_" + option
+
+        # make sure the option is valid (before indexing conf.syms, which
+        # would otherwise raise a KeyError traceback)
+        if option not in conf.syms:
+            error( "config '{}' not found in the configuration".format(option) )
+            sys.exit(1)
+
+        sym = conf.syms[option]
+
+        nodes = referencing_nodes(conf.top_node, conf.syms[option])
+        if not nodes:
+            print("[WARNING]: no references to {} found".format(option))
+
+    frag_dict,option_dict,issues_dict,hw_dict,non_hw_dict,y_or_m_dict = config_queue_read( ".kernel-meta/config.queue", ksrc, use_classifiers, verbose )
+
+
+    # TODO: this should be a shared routine with the config queue reader
+    #       one that you pass a Kconfig file, and it returns a list of all
+    #       the options in it
+    kconfigs = glob.glob( ksrc + "/**/Kconfig*", recursive=True )
+    all_configs = []
+    for k in kconfigs:
+        with open( k ) as kconfig_file:
+            for kline in kconfig_file:
+                m = re.match( r"^(menu).*config (\w*)", kline )
+                if m:
+                    o_noprefix = m.group(2)
+                    all_configs.append( "CONFIG_" + o_noprefix.rstrip())
+                m = re.match( r"^config (\w*)", kline )
+                if m:
+                    o_noprefix = m.group(1)
+                    all_configs.append( "CONFIG_" + o_noprefix.rstrip())
+
+    # some defaults, until we get the command line arguments implemented
+    sanity = True
+
+    if option:
+        if do_summary:
+            print( "[INFO]: option '%s' summary:" % option )
+
+            print( "   - raw config:\n" )
+            conf_str = str(conf.syms[option])
+            conf_str_indented = textwrap.indent( conf_str, '        ' )
+            print( "%s" % conf_str_indented )
+
+            print( "" )
+
+            if option in conf.syms:
+                print( "   - value in .config is: '%s'" % (conf.syms[option].str_value ))
+
+
+            print("   - visibility: " + kconfiglib.TRI_TO_STR[sym.visibility])
+            print("   - currently assignable values: " +
+                      ", ".join([kconfiglib.TRI_TO_STR[v] for v in sym.assignable]))
+
+            for node in sym.nodes:
+                print( "   - defined at: {}:{}".format(node.filename, node.linenr))
+
+
+            if option_orig in option_dict:
+                print( "   - referenced by the following fragments:" )
+                for f in list(option_dict[option_orig].keys()):
+                    f_str = "- {}".format(f)
+                    f_str = textwrap.indent( f, '             ' )
+                    print( f_str )
+
+        if do_sanity:
+            # Perform some single option specific sanity checks
+            latched_value = ""
+            for fragment in frag_dict:
+                config_option_dict= frag_dict[fragment]
+                if option_orig not in config_option_dict:
+                    continue
+                config_val = config_option_dict[option_orig]
+                if latched_value:
+                    print( "   - assignment details: %s [%s] -> %s [%s]" %
+                           (list(latched_value.keys())[0], list(latched_value.values())[0], fragment, config_val) )
+                latched_value = { fragment : config_val }
+                # print( "DBG: %s sets option %s" % (fragment, option_orig) )
+    else:
+        if do_sanity:
+            # perform some global sanity checks, since no option was passed, or
+            # continue to do them below during the processing
+
+            # this is currently always on, so if you pass --sanity, you get the
+            # redefinitions. It could be wired up to the command line in the future
+            if show_redefinitions:
+                # sanity #1. Show redefined config options
+                first_option = True
+                for o in issues_dict["redefined_option"]:
+
+                    m = re.match( r"CONFIG_([^= ]+)", o)
+                    if m and m.group(1):
+                        testopt = m.group(1)
+                        if testopt in filter_list:
+                            # if the option is being filtered out, skip ..
+                            continue
+
+                    fragments_defining_option = issues_dict["redefined_option"][o]
+                    if len( fragments_defining_option ) > 1:
+                        if first_option:
+                            print( "[INFO]: redefined configuration option report:\n" )
+                            first_option = False
+                        print( "    - option {} is defined more than once".format( o ) )
+                        for k in fragments_defining_option:
+                            val = fragments_defining_option[k]
+                            print( "       - {} ({})".format(k,val) )
+
+        if do_invalid:
+            # sanity #2. duplicate options in a single fragment
             first_option = True
-            for c in invalid_fragment_syms:
-                # 2nd level check
-                # "not strict" means we are checking outside of the supplied arch, and
-                # other config details
-                if not strict:
-                    if c in all_configs:
-                        continue
+            for f in issues_dict["duplicated_option"]:
+                for o in issues_dict["duplicated_option"][f]:
+                    m = re.match( r"CONFIG_([^= ]+)", o)
+                    if m and m.group(1):
+                        testopt = m.group(1)
+                        if testopt in filter_list:
+                            # if the option is being filtered out, skip ..
+                            continue
 
+                    if first_option:
+                        print( "\n[INFO]: Fragments with duplicated configuration options:" )
+                        first_option = False
+
+                    print( "    - fragment {} has a duplicated option: {}".format( f, o ) )
+
+
+        if do_invalid:
+            # sanity #3. invalid formatting of options
+            first_option = True
+            for f in issues_dict["malformated_option"]:
                 if first_option:
-                    print( "\n[INFO]: the following symbols were not found in the active configuration:" )
+                    print( "\n[INFO]: Fragments with badly formatted configuration options:" )
                     first_option = False
 
-                print( "     - {}".format( c ) )
-    else:
-        if option in invalid_fragment_syms:
-            print( "[WARNING]: option '%s' is not valid in the active configuration" % option )
+                for o in issues_dict["malformated_option"][f]:
+                    print( "    - fragment {} has the following issues: {}".format( f, o ) )
 
-
-syms_we_didnt_find_in_the_config = option_dict.copy()
-if do_blame or show_only_mismatch:
-    # print( "\n" )
-
-    if do_blame:
+    banner_string = "\n"
+    if do_analysis:
         if not option:
-            print( "[NOTE]: symbol blame for .config\n" )
+            #print( "[NOTE]: no specific option defined, full config analysis follows\n" )
+            banner_string += "[NOTE]: no specific option defined, full config analysis follows\n"
         else:
-            print( "[NOTE]: symbol blame for %s\n" % option )
+            #print( "[NOTE]: extended configuration analysis for: %s\n" % option )
+            banner_string += "[NOTE]: extended configuration analysis for: {}\n".format( option )
 
-    with open(dotconfig) as fp:
 
-        config_found = False
-        for cnt, line in enumerate(fp):
-            blame_string = "## .config: {} :".format(cnt)
-            o,val = split_option( line )
-            if o:
-                last_val = None
-                # the symbol may not be in the option dict
-                if option_dict.get(o):
-                    for f in option_dict[o]:
-                        blame_string += "{} ({}) ".format(f,option_dict[o][f])
-                        last_val = option_dict[o][f]
+    # gather some information on the configuration, we'll use this later
+    invalid_fragment_syms = list(option_dict.keys())
+    syms_we_think_are_in_the_config = {}
+    syms_user = OrderedDict()
+    syms_not_user = OrderedDict()
 
-                o_noprefix = re.sub( "^CONFIG_", "", o )
+    for o in conf.syms:
+        if "CONFIG_" + o in invalid_fragment_syms:
+            invalid_fragment_syms.remove( "CONFIG_" + o )
 
-                if not option:
-                    if not show_only_mismatch:
-                        print( "  %s : %s %s" % (o,val,blame_string))
-                if option == o_noprefix:
-                    config_found = True
-                    if not show_only_mismatch:
-                        print( "  %s : %s %s" % (o,val,blame_string))
+        if conf.syms[o].user_value != None:
+            syms_we_think_are_in_the_config["CONFIG_" + o] = True
+            syms_user[o] = conf.syms[o]
+        else:
+            syms_not_user[o] = conf.syms[o]
 
-                # TODO: we can test the Kconfiglib val for the symbols as well, and then
-                # compare it to the .config AND last val, as another consistency check.
+    if syms_user:
+        banner_string += "[NOTE]: user selected configs:\n"
 
-                deeper_check = False
-                if o_noprefix == option:
-                    deeper_check = True
+    options_string = ""
+    for o in syms_user:
+        analysis = False
+        if do_analysis:
+            if option:
+                if option == o:
+                    analysis = True
+            else:
+                analysis = True
 
-                mismatch = False
-                if last_val != None and last_val != val:
-                    if option:
-                        if o_noprefix == option:
-                            mismatch = True
+        if conf.syms[o].user_value != None:
+            if analysis:
+                options_string +=   "   - '{}' is a user set value, which resolved to: {} ({})\n".format(
+                       o, conf.syms[o].user_value,conf.syms[o].str_value )
+
+                for node in conf.syms[o].nodes:
+                    options_string += "       - defined at {}:{}\n".format(node.filename, node.linenr)
+
+                if verbose or option == o:
+                    # only do this in verbose mode, since it takes a while .. so you need
+                    # to chose to wait.
+                    # progress, on stderr so it stays out of the analysis output
+                    print( ".", end = " ", flush=True, file=sys.stderr )
+                    nodes = referencing_nodes(conf.top_node, conf.syms[o])
+                    if not nodes:
+                        options_string += "   - '{}' has no references\n".format( o )
                     else:
-                        mismatch = True
-
-                if (o_noprefix in y_or_m_dict) and not strict:
-                    if last_val == "y" or last_val == "m":
-                        # this isn't a mismatch, since we've stated that yes or m are both
-                        # fine
+                        options_string += "   - '{}' is referenced by ({}) Kconfigs\n".format (o,len(nodes))
                         if verbose:
-                            diag( "[INFO]: option %s mismatch skipped, as y or m are both fine" % o_noprefix )
+                            for n in nodes:
+                                n_string = str(n).split('\n')[0]
+                                options_string += "           - {}\n".format( n_string )
 
-                        mismatch = False
+                selected = conf.syms[o].selects
+                if selected:
+                    options_string += "       - selected values:\n"
+                    for s in selected:
+                        options_string += "              - {}\n".format(s[0].name)
 
-                if deeper_check or mismatch:
-                    blame_analysis( o, val, blame_string, mismatch, show_only_mismatch, use_classifiers )
-
-                # delete any option we see, whatever is left, wasn't found in the .config at all
-                # and is something we should be checking for mismatches. (If it isn't there, we
-                # just read a config value we didn't expect; we could warn about that.)
-                syms_we_didnt_find_in_the_config.pop(o, None)
-
-                if o in syms_we_think_are_in_the_config:
-                    # this matches the list of symbols we think have user values from above, so
-                    # it is sane.
-                    pass
+                if conf.syms[o].rev_dep is not conf.syms[o].kconfig.n:
+                    options_string += "       - '{}' is selected\n".format( o )
+                elif conf.syms[o].weak_rev_dep is not conf.syms[o].kconfig.n:
+                    options_string += "       - '{}' is implied\n".format( o )
                 else:
-                    if do_sanity:
-                        error( "sanity check failed. .config contains a value that is not marked as a user specified value: %s" % o )
-                        sys.exit(1)
+                    pass
 
-        if option and not config_found:
-            print( "    [INFO]: config '{}' was not in the .config".format(option) )
-            blame_analysis( option, None, "# {} is not in .config".format(option), False, False, use_classifiers )
+    if options_string:
+        print( banner_string )
+        print( options_string )
 
+    banner_string = ""
+    options_string = ""
+    if syms_not_user:
+        if do_analysis and do_all:
+            banner_string = "[NOTE]: calculated configs:\n\n"
+
+    for o in syms_not_user:
+        analysis = False
+        if do_analysis:
+            if option:
+                if option == o:
+                    analysis = True
+            else:
+                analysis = True
+
+        if analysis and do_all:
+            options_string += "   - '{}' was NOT in the .config, resolved value: {}\n".format(o,conf.syms[o].str_value)
+            if conf.syms[o].rev_dep is not conf.syms[o].kconfig.n:
+                options_string += "   - '{}' is selected\n".format( o )
+            elif conf.syms[o].weak_rev_dep is not conf.syms[o].kconfig.n:
+                options_string += "   - '{}' is implied\n".format( o )
+
+    if options_string:
+        print( banner_string )
+        print( options_string )
+
+    ## TODO: rename do_analysis to do_extended to match the command line option name
+    if do_analysis or do_invalid:
         if not option:
-            for o in syms_we_didnt_find_in_the_config:
-                o_noprefix = re.sub( "^CONFIG_", "", o )
-                if o_noprefix in hw_dict:
-                    # now finally, if it wasn't in the .config, but wasn't set to anything
-                    # we can give that a pass (maybe add a --strict flag in the future )
-                    last_val = ""
-                    for f in syms_we_didnt_find_in_the_config[o]:
-                        last_val = option_dict[o][f]
+            if invalid_fragment_syms:
+                first_option = True
+                for c in invalid_fragment_syms:
+                    # 2nd level check
+                    # "not strict" means we are checking outside of the supplied arch, and
+                    # other config details
+                    if not strict:
+                        if c in all_configs:
+                            continue
 
-                    if last_val != "n":
-                        if show_only_mismatch:
-                            # print( "mismatch: %s [%s]" % (o,last_val))
-                            # if the symbol is invalid (that's a different check, not this mismatch check, so
-                            # we won't report it), then we shouldn't call blame
-                            if not o in invalid_fragment_syms:
-                                blame_string = ""
-                                blame_analysis( o, "n", blame_string, True, show_only_mismatch, use_classifiers )
-                                print( "\n" )
+                    if first_option:
+                        print( "\n[INFO]: the following symbols were not found in the active configuration:" )
+                        first_option = False
+
+                    print( "     - {}".format( c ) )
+        else:
+            if option in invalid_fragment_syms:
+                print( "[WARNING]: option '%s' is not valid in the active configuration" % option )
+
+
+    syms_we_didnt_find_in_the_config = option_dict.copy()
+    if do_blame or show_only_mismatch:
+        # print( "\n" )
+
+        if do_blame:
+            if not option:
+                print( "[NOTE]: symbol blame for .config\n" )
+            else:
+                print( "[NOTE]: symbol blame for %s\n" % option )
+
+        with open(dotconfig) as fp:
+
+            config_found = False
+            for cnt, line in enumerate(fp):
+                blame_string = "## .config: {} :".format(cnt)
+                o,val = split_option( line )
+                if o:
+                    last_val = None
+                    # the symbol may not be in the option dict
+                    if option_dict.get(o):
+                        for f in option_dict[o]:
+                            blame_string += "{} ({}) ".format(f,option_dict[o][f])
+                            last_val = option_dict[o][f]
+
+                    o_noprefix = re.sub( "^CONFIG_", "", o )
+
+                    if not option:
+                        if not show_only_mismatch:
+                            print( "  %s : %s %s" % (o,val,blame_string))
+                    if option == o_noprefix:
+                        config_found = True
+                        if not show_only_mismatch:
+                            print( "  %s : %s %s" % (o,val,blame_string))
+
+                    # TODO: we can test the Kconfiglib val for the symbols as well, and then
+                    # compare it to the .config AND last val, as another consistency check.
+
+                    deeper_check = False
+                    if o_noprefix == option:
+                        deeper_check = True
+
+                    mismatch = False
+                    if last_val != None and last_val != val:
+                        if option:
+                            if o_noprefix == option:
+                                mismatch = True
+                        else:
+                            mismatch = True
+
+                    if (o_noprefix in y_or_m_dict) and not strict:
+                        if last_val == "y" or last_val == "m":
+                            # this isn't a mismatch, since we've stated that yes or m are both
+                            # fine
+                            if verbose:
+                                diag( "[INFO]: option %s mismatch skipped, as y or m are both fine" % o_noprefix )
+
+                            mismatch = False
+
+                    if deeper_check or mismatch:
+                        blame_analysis( conf, o, val, last_val, blame_string, mismatch, show_only_mismatch,
+                                    use_classifiers, hw_dict, non_hw_dict, verbose )
+
+                    # delete any option we see, whatever is left, wasn't found in the .config at all
+                    # and is something we should be checking for mismatches. (If it isn't there, we
+                    # just read a config value we didn't expect; we could warn about that.)
+                    syms_we_didnt_find_in_the_config.pop(o, None)
+
+                    if o in syms_we_think_are_in_the_config:
+                        # this matches the list of symbols we think have user values from above, so
+                        # it is sane.
+                        pass
+                    else:
+                        if do_sanity:
+                            error( "sanity check failed. .config contains a value that is not marked as a user specified value: %s" % o )
+                            sys.exit(1)
+
+            if option and not config_found:
+                print( "    [INFO]: config '{}' was not in the .config".format(option) )
+                blame_analysis( conf, option, None, None, "# {} is not in .config".format(option), False, False,
+                                use_classifiers, hw_dict, non_hw_dict, verbose )
+
+            if not option:
+                for o in syms_we_didnt_find_in_the_config:
+                    o_noprefix = re.sub( "^CONFIG_", "", o )
+                    if o_noprefix in hw_dict:
+                        # now finally, if it wasn't in the .config, but wasn't set to anything
+                        # we can give that a pass (maybe add a --strict flag in the future )
+                        last_val = ""
+                        for f in syms_we_didnt_find_in_the_config[o]:
+                            last_val = option_dict[o][f]
+
+                        if last_val != "n":
+                            if show_only_mismatch:
+                                # print( "mismatch: %s [%s]" % (o,last_val))
+                                # if the symbol is invalid (that's a different check, not this mismatch check, so
+                                # we won't report it), then we shouldn't call blame
+                                if not o in invalid_fragment_syms:
+                                    blame_string = ""
+                                    blame_analysis( conf, o, "n", last_val, blame_string, True, show_only_mismatch,
+                                                    use_classifiers, hw_dict, non_hw_dict, verbose )
+                                    print( "\n" )
+
+
+if __name__ == "__main__":
+    main()
