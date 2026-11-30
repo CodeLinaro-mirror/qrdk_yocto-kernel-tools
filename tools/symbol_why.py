@@ -58,6 +58,10 @@ def error( msg ):
 def warning( msg ):
     print( "[WARNING]: %s" % msg, file=sys.stderr )
 
+# verbose run-time messages (already prefixed), also on stderr
+def diag( msg ):
+    print( msg, file=sys.stderr )
+
 dotconfig = ''
 ksrc = ''
 verbose = ''
@@ -234,12 +238,12 @@ if not os.getenv("KERNELVERSION"):
             if x:
                 os.environ["KERNELVERSION"] = x.group(1)
                 if verbose:
-                    print( "[INFO]: kernel version %s found in .config, if this is incorrect, set KERNELVERSION in the environement" % x.group(1) )
+                    diag( "[INFO]: kernel version %s found in .config, if this is incorrect, set KERNELVERSION in the environement" % x.group(1) )
 
     if not os.getenv("KERNELVERSION"):
         os.environ["KERNELVERSION"] = "4.7"
         if verbose:
-            print( "[INFO]: default kernel version 4.7 used, if this is incorrect, set KERNELVERSION in the environement" )
+            diag( "[INFO]: default kernel version 4.7 used, if this is incorrect, set KERNELVERSION in the environement" )
 
 if not os.getenv("SRCARCH"):
     if os.getenv("ARCH"):
@@ -271,12 +275,12 @@ if not os.path.exists( kconf ):
     sys.exit(1)
 
 if verbose:
-    print( "[INFO]: dotconfig: " + dotconfig)
-    print( "[INFO]: ksrc: " + ksrc )
-    print( "[INFO]: option: " + option )
-    print( "[INFO]: kernel ver: " + format(os.getenv("KERNELVERSION")) )
-    print( "[INFO]: src arch: " + os.getenv("SRCARCH") )
-    print( "[INFO]: arch: " + os.getenv("ARCH") )
+    diag( "[INFO]: dotconfig: " + dotconfig )
+    diag( "[INFO]: ksrc: " + ksrc )
+    diag( "[INFO]: option: " + option )
+    diag( "[INFO]: kernel ver: " + format(os.getenv("KERNELVERSION")) )
+    diag( "[INFO]: src arch: " + os.getenv("SRCARCH") )
+    diag( "[INFO]: arch: " + os.getenv("ARCH") )
 
 def _is_num(name):
     # Heuristic to see if a symbol name looks like a number, for nicer output
@@ -551,13 +555,13 @@ def blame_analysis( option, val, blame_string, mismatch, show_only_mismatch, use
     if use_classifiers:
         if verbose:
             if o_noprefix in non_hw_dict:
-                print( "[DBG]: option %s is non-hw %s" % (o_noprefix,non_hw_dict[o_noprefix]) )
+                diag( "[DBG]: option %s is non-hw %s" % (o_noprefix,non_hw_dict[o_noprefix]) )
             if o_noprefix in hw_dict:
-                print( "[DBG]: option %s is hw %s" % (o_noprefix,hw_dict[o_noprefix]) )
+                diag( "[DBG]: option %s is hw %s" % (o_noprefix,hw_dict[o_noprefix]) )
 
         if (o_noprefix in non_hw_dict) and (not o_noprefix in hw_dict):
             if verbose:
-                print( "[INFO]: mismatch on non-required config [%s] found (call without --classify for details)" % o_noprefix )
+                diag( "[INFO]: mismatch on non-required config [%s] found (call without --classify for details)" % o_noprefix )
 
             return
 
@@ -596,7 +600,7 @@ def blame_analysis( option, val, blame_string, mismatch, show_only_mismatch, use
 
 def config_queue_read( config_queue_file ):
     if verbose:
-        print( "[INFO]: reading config.queue from: %s" % config_queue_file )
+        diag( "[INFO]: reading config.queue from: %s" % config_queue_file )
 
     p = Path(config_queue_file )
     frag_dir = p.parent
@@ -660,7 +664,7 @@ def config_queue_read( config_queue_file ):
 
             if non_hardware_classification.exists() and use_classifiers:
                 if verbose:
-                    print( "[DBG]: classification found: %s" % non_hardware_classification )
+                    diag( "[DBG]: classification found: %s" % non_hardware_classification )
                 with open( str(non_hardware_classification) ) as classification_file:
                     for cline in classification_file:
                         kconfig_start = Path( ksrc + "/" + cline.rstrip() )
@@ -708,7 +712,7 @@ def config_queue_read( config_queue_file ):
 
             if hardware_classification.exists() and use_classifiers:
                 if verbose:
-                    print( "[DBG]: hardware classification found: %s" % hardware_classification )
+                    diag( "[DBG]: hardware classification found: %s" % hardware_classification )
                 with open( str(hardware_classification) ) as classification_file:
                     for cline in classification_file:
                         kconfig_start = Path( ksrc + "/" + cline.rstrip() )
@@ -1067,7 +1071,8 @@ for o in syms_user:
             if verbose or option == o:
                 # only do this in verbose mode, since it takes a while .. so you need
                 # to chose to wait.
-                print( ".", end = " ", flush=True )
+                # progress, on stderr so it stays out of the analysis output
+                print( ".", end = " ", flush=True, file=sys.stderr )
                 nodes = referencing_nodes(conf.top_node, conf.syms[o])
                 if not nodes:
                     options_string += "   - '{}' has no references\n".format( o )
@@ -1198,7 +1203,7 @@ if do_blame or show_only_mismatch:
                         # this isn't a mismatch, since we've stated that yes or m are both
                         # fine
                         if verbose:
-                            print( "[INFO]: option %s mismatch skipped, as y or m are both fine" % o_noprefix )
+                            diag( "[INFO]: option %s mismatch skipped, as y or m are both fine" % o_noprefix )
 
                         mismatch = False
 
