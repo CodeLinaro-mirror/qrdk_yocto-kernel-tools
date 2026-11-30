@@ -61,10 +61,16 @@ meta_dir()
         md=".kernel-meta"
     fi
 
-    mkdir -p "${md}/cfg/scratch"
+    if ! mkdir -p "${md}/cfg/scratch"; then
+        echo "[ERROR]: could not create meta directory ${md}" >&2
+        return 1
+    fi
 
     # store our results where other scripts can quickly find the answer
-    echo "${md}" > .metadir
+    if ! echo "${md}" > .metadir; then
+        echo "[ERROR]: could not write .metadir" >&2
+        return 1
+    fi
     # return the directory to he caller
     echo $md
 }
@@ -97,7 +103,7 @@ if [ -z "${sourced}" ]; then
                 if [ -z "${non_dashed}" ]; then
                     meta=t
                     meta_dir
-                    exit 0
+                    exit $?
                 fi
                 ;;
             -h|--help)
