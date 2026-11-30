@@ -2,8 +2,8 @@
 # SPDX-License-Identifier: GPL-2.0-only
 #
 # Hermetic tests for the tools' exit codes and output streams: scc, spp,
-# kconf.cmd, kgit, kgit-meta, symbol_why.py and kconf_check. Results go to
-# stdout, diagnostics to stderr, and every error path exits non-zero.
+# kconf.cmd, kgit, kgit-meta and symbol_why.py. Results go to stdout,
+# diagnostics to stderr, and every error path exits non-zero.
 #
 # Each case runs in a fresh copy of the fixtures in a temp dir. Needs
 # bash, git and python3; no kernel tree or compiler.
@@ -400,38 +400,6 @@ sw_meta; printf 'config X\n\tdepends on (\n' >> Kconfig; sw --blame ""
 expect_rc 1; expect_out_empty
 expect_err_has "\[ERROR\]: could not parse the kernel Kconfig: .*Kconfig:[0-9]*: error"
 expect_err_lacks "Traceback"
-
-# ---- kconf_check ------------------------------------------------------------
-case_start kconf_check-noargs kconf_check
-run kconf_check
-expect_rc 1; expect_out_empty; expect_err_has "kconf_check \[--help\]"
-
-case_start kconf_check-nodotconfig kconf_check
-run kconf_check -o art --report nope.config . frag.cfg
-expect_rc 1; expect_out_empty; expect_err_has "Could not find .config"
-
-case_start kconf_check-nosource kconf_check
-run kconf_check -o art --report dot-config /nonexistent frag.cfg
-expect_rc 1; expect_out_empty; expect_err_has "Could not find kernel source"
-
-case_start kconf_check-report kconf_check
-run kconf_check -o art --report dot-config . frag.cfg
-expect_rc 0; expect_err_empty
-expect_out_has "^\[invalid (1)\]"
-expect_out_has "^\[mismatch (2)\]"
-cp "$out" report.plain
-
-# -v adds progress on stderr only, the report is unchanged
-case_start kconf_check-report-v kconf_check
-run kconf_check -v -o art --report dot-config . frag.cfg
-expect_rc 0; expect_err_has "\[INFO\]"
-check; cmp -s "$out" "$top/kconf_check-report/report.plain" ||
-    fail "-v changed the report on stdout"
-
-case_start kconf_check-missing-frag kconf_check
-run kconf_check -o art --report dot-config . frag.cfg gone.cfg
-expect_rc 1; expect_out_empty
-expect_err_has "\[ERROR\]: kconf_check: merge_config.sh failed"
 
 echo "      $checks checks, $fails failed"
 [ $fails -eq 0 ]

@@ -15,10 +15,9 @@
 #      check computed values, so a *semantic* regression (right parse, wrong
 #      value) is caught even though the data would still parse.
 #
-#   3. Tool behaviour -- run scc, spp, kgit, kgit-meta, symbol_why.py and
-#      kconf_check over small fixture trees and check exit codes, which
-#      stream (stdout or stderr) each message lands on, and the files they
-#      generate.
+#   3. Tool behaviour -- run scc, spp, kgit, kgit-meta and symbol_why.py over
+#      small fixture trees and check exit codes, which stream (stdout or
+#      stderr) each message lands on, and the files they generate.
 #
 # Exit 0 only if all pass.
 set -u

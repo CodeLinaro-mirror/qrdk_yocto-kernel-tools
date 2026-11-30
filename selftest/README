@@ -46,14 +46,13 @@ runs three independent checks and exits non-zero if any fails:
 3. Tool exit codes and output streams
    -----------------------------------
    fixtures/tools/test_tools.sh runs scc (and its kconf.cmd), spp, kgit,
-   kgit-meta, symbol_why.py and kconf_check over small fixture trees
-   (fixtures/tools/scc, spp, symbol_why, kconf_check; the git repos for
-   kgit/kgit-meta are built on the fly).
+   kgit-meta and symbol_why.py over small fixture trees (fixtures/tools/scc,
+   spp, symbol_why; the git repos for kgit/kgit-meta are built on the fly).
    Each case runs in a fresh temp copy and checks:
 
      - the exit code, including on every error path
      - stdout holds only results (series, pre-processed file, located BSP,
-       meta dir, report) and diagnostics are on stderr
+       meta dir, analysis) and diagnostics are on stderr
      - the generated files (config.queue, meta-series, fixups, as_module
        copies), and that a failed spp run doesn't leave a partial output
 
@@ -66,6 +65,6 @@ Notes
 -----
 - Kconfiglib parses only Kconfig files -- never Makefiles, C source or headers
   -- which is why a Kconfig*-plus-helpers snapshot is complete for parsing.
-- The in-build audit (kernel-yocto.bbclass do_kernel_configcheck, and
-  tools/kconf_check) already exercises symbol_why.py against the real kernel
-  source; this directory is the standalone/CI counterpart that needs no kernel.
+- The in-build audit (kernel-yocto.bbclass do_kernel_configcheck) already
+  exercises symbol_why.py against the real kernel source; this directory is
+  the standalone/CI counterpart that needs no kernel.

@@ -1,5 +1,0 @@
-mainmenu "t"
-config FOO
-	bool "foo"
-config BAR
-	bool "bar"
