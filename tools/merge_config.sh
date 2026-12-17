@@ -154,6 +154,7 @@ fi
 # alldefconfig: Fills in any missing symbols with Kconfig default
 # allnoconfig: Fills in any missing symbols with # CONFIG_* is not set
 make HOSTCC="$HOSTCC" HOSTLD="$HOSTLD" CC="$CC" LD="$LD" \
+	${AR:+"AR=$AR"} ${NM:+"NM=$NM"} ${OBJCOPY:+"OBJCOPY=$OBJCOPY"} \
 	KCONFIG_ALLCONFIG=$TMP_FILE $OUTPUT_ARG $ALLTARGET
 
 
